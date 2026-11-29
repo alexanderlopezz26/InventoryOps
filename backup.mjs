@@ -1,0 +1,80 @@
+import { backup, DatabaseSync } from 'node:sqlite';
+import { createHash } from 'node:crypto';
+import { createReadStream } from 'node:fs';
+import { constants, copyFile, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { all, one } from './inventory.mjs';
+
+async function sha256(path) {
+  const hash = createHash('sha256');
+  for await (const chunk of createReadStream(path)) hash.update(chunk);
+  return hash.digest('hex');
+}
+
+function readOnly(file) {
+  const db = new DatabaseSync(file, { readOnly: true });
+  db.exec('PRAGMA trusted_schema=OFF; PRAGMA query_only=ON; PRAGMA busy_timeout=5000');
+  return db;
+}
+
+export function validate(db) {
+  if (one(db,'PRAGMA user_version').user_version !== 1 ||
+      one(db,'PRAGMA integrity_check').integrity_check !== 'ok' ||
+      all(db,'PRAGMA foreign_key_check').length ||
+      one(db,`SELECT 1 FROM (
+        SELECT balance, SUM(delta) OVER (PARTITION BY product,location ORDER BY id) AS calculated FROM ledger
+      ) WHERE balance<>calculated LIMIT 1`) ||
+      one(db,`SELECT 1 FROM order_lines ol LEFT JOIN ledger l ON l.order_line=ol.id
+        GROUP BY ol.id HAVING ol.received<>COALESCE(SUM(l.delta),0) LIMIT 1`)) {
+    throw new Error('La base no pasó las verificaciones de esquema, integridad o conciliación.');
+  }
+}
+
+export async function makeBackup(source, destination) {
+  const temp = await mkdtemp(join(tmpdir(),'inventoryops-backup-'));
+  const snapshot = join(temp,'snapshot.sqlite');
+  const target = resolve(destination);
+  let copied = false;
+  try {
+    const db = readOnly(source);
+    try { await backup(db,snapshot); } finally { db.close(); }
+    const check = readOnly(snapshot);
+    try { validate(check); } finally { check.close(); }
+    await copyFile(snapshot,target,constants.COPYFILE_EXCL);
+    copied = true;
+    await writeFile(target+'.sha256', await sha256(snapshot) + '\n', { flag:'wx', mode:0o600 });
+  } catch (error) {
+    if (copied) await rm(target,{force:true});
+    throw error;
+  } finally {
+    await rm(temp,{recursive:true,force:true});
+  }
+}
+
+export async function restore(source, destination) {
+  const target = resolve(destination);
+  const temp = await mkdtemp(join(tmpdir(),'inventoryops-restore-'));
+  try {
+    const expected = (await readFile(source+'.sha256','utf8')).trim();
+    const snapshot = join(temp,'snapshot.sqlite');
+    await copyFile(source,snapshot,constants.COPYFILE_EXCL);
+    if (!/^[a-f0-9]{64}$/.test(expected) || await sha256(snapshot) !== expected) throw new Error('La huella del respaldo no coincide.');
+    const check = readOnly(snapshot);
+    try { validate(check); } finally { check.close(); }
+    for (const suffix of ['-wal','-shm','-journal']) {
+      try {
+        await readFile(target+suffix,{flag:'r'});
+        throw new Error('Ya existen archivos auxiliares para el destino.');
+      } catch (error) { if (error.code !== 'ENOENT') throw error; }
+    }
+    // Publish a closed, self-contained snapshot with sessions revoked.
+    const reopened = new DatabaseSync(snapshot);
+    try {
+      reopened.exec('PRAGMA journal_mode=DELETE; DELETE FROM sessions');
+    } finally { reopened.close(); }
+    await copyFile(snapshot,target,constants.COPYFILE_EXCL);
+  } finally {
+    await rm(temp,{recursive:true,force:true});
+  }
+}

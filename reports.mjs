@@ -1,0 +1,171 @@
+import { all, day, offset, decimal, displayQty, InputError } from './inventory.mjs';
+
+export const productsQuery = `SELECT p.*,c.name AS category_name,u.name AS unit_name,
+  s.name AS supplier_name,COALESCE(s.lead,7) AS lead
+  FROM products p JOIN categories c ON c.id=p.category JOIN units u ON u.id=p.unit
+  LEFT JOIN suppliers s ON s.id=p.supplier`;
+
+export const locationsQuery = `SELECT l.*,w.name || ' / ' || l.name AS place
+  FROM locations l JOIN warehouses w ON w.id=l.warehouse`;
+
+export function analyze(db, location = 0, date = new Date()) {
+  // Only complete UTC days enter the demand estimate. Live stock and orders include today.
+  const end = day(date);
+  const start = day(offset(date, -90));
+  const dates = Array.from({ length: 90 }, (_, i) => day(offset(start, i)));
+  const group = rows => {
+    const result = Map.groupBy(rows, row => row.product);
+    return product => result.get(product) ?? [];
+  };
+  const changes = group(all(db, `SELECT l.product,substr(o.at,1,10) AS date,
+    SUM(l.delta) AS delta,SUM(CASE WHEN o.action='out' THEN -l.delta ELSE 0 END) AS demand
+    FROM operations o JOIN ledger l ON l.operation=o.id WHERE o.at>=? AND o.at<? AND (?=0 OR l.location=?)
+    GROUP BY l.product,date ORDER BY date`, start, end, location, location));
+  const openings = group(all(db, `SELECT l.product,SUM(l.delta) AS total FROM operations o JOIN ledger l ON l.operation=o.id
+    WHERE o.at<? AND (?=0 OR l.location=?) GROUP BY l.product`, start, location, location));
+  const stocks = group(all(db, 'SELECT product,SUM(balance) AS total FROM stock WHERE (?=0 OR location=?) GROUP BY product', location, location));
+  const incoming = group(all(db, `SELECT l.product,o.due,SUM(l.quantity-l.received) AS quantity
+    FROM orders o JOIN order_lines l ON l.order_id=o.id WHERE o.closed=0 AND l.received<l.quantity AND (?=0 OR o.location=?)
+    GROUP BY l.product,o.due`, location, location));
+
+  const results = all(db, productsQuery).map(product => {
+    const activity = new Map(changes(product.id).map(item => [item.date, item]));
+    const first = product.created.slice(0, 10);
+    const stock = stocks(product.id)[0]?.total ?? 0;
+    const orders = incoming(product.id);
+    if (location && !stocks(product.id).length && !orders.length) return null;
+    let dailyBalance = openings(product.id)[0]?.total ?? 0;
+    const samples = [];
+    const balances = [];
+    for (const date of dates) {
+      const item = activity.get(date);
+      dailyBalance += item?.delta ?? 0;
+      if (date < first) continue;
+      samples.push(item?.demand ?? 0);
+      balances.push(dailyBalance);
+    }
+    const demand = samples.reduce((sum, value) => sum + value, 0);
+    const days = samples.length;
+    const recent = samples.slice(-28);
+    const average = recent.length ? recent.reduce((sum, value) => sum + value, 0) / recent.length : 0;
+    const deviation = recent.length > 1
+      ? Math.sqrt(recent.reduce((sum, value) => sum + (value - average) ** 2, 0) / (recent.length - 1)) : 0;
+    const sufficient = recent.length === 28;
+    const safety = sufficient ? Math.ceil(1.645 * deviation * Math.sqrt(product.lead)) : null;
+    const reorder = Math.max(product.minimum, sufficient ? Math.ceil(average * product.lead + safety) : 0);
+    const target = sufficient ? Math.max(reorder, Math.ceil(average * (product.lead + 14) + safety)) : reorder;
+    const deadline = day(offset(date, product.lead));
+    const pending = orders.reduce((sum, row) => sum + row.quantity, 0);
+    const timely = orders.filter(row => row.due >= end && row.due <= deadline).reduce((sum, row) => sum + row.quantity, 0);
+    const overdue = orders.filter(row => row.due < end).reduce((sum, row) => sum + row.quantity, 0);
+    const averageStock = days ? balances.reduce((sum, value) => sum + value, 0) / days : 0;
+    const position = stock + timely;
+    const suggestion = position <= reorder ? Math.max(0, target - position) : 0;
+    const low = stock <= reorder;
+    const risk = (average > 0 && stock < average * product.lead) || (stock === 0 && reorder > 0);
+    return {
+      sku: product.sku, name: product.name, unit: product.unit_name, supplier: product.supplier_name,
+      lead: product.lead, leadEstimated: !product.supplier, supplierId: product.supplier, id: product.id, stock, pending, timely, overdue, days, demand,
+      average, averageStock, turnover: averageStock > 0 ? demand / averageStock : null,
+      usageValue: demand / 1000 * (product.cost / 100), stockValue: stock / 1000 * (product.cost / 100),
+      safety, reorder, target, suggestion, low, risk, stagnant: days === 90 && demand === 0 && stock > 0,
+      slow: days === 90 && demand > 0 && averageStock > 0 && demand / averageStock < 0.5,
+      excess: sufficient && stock > 0 && stock > Math.max(target, average * 60),
+      daily: samples.map((quantity, index) => ({ date: dates[dates.length - days + index], quantity }))
+    };
+  }).filter(Boolean).sort((a, b) => b.usageValue - a.usageValue || a.sku.localeCompare(b.sku));
+
+  const total = results.reduce((sum, row) => sum + row.usageValue, 0);
+  let cumulative = 0;
+  for (const row of results) {
+    row.abc = row.usageValue === 0 ? '—' : cumulative / total < .8 ? 'A' : cumulative / total < .95 ? 'B' : 'C';
+    cumulative += row.usageValue;
+  }
+  return results;
+}
+
+export function parseCSV(input) {
+  const text = input.replace(/^\uFEFF/u, '').replace(/\r\n?/g, '\n');
+  const rows = [];
+  let row = [], field = '', state = 'start';
+  for (let i = 0; i <= text.length; i++) {
+    const char = text[i] ?? '\n';
+    if (state === 'quoted') {
+      if (i === text.length) throw new InputError('Hay una comilla abierta en el CSV.');
+      if (char === '"' && text[i + 1] === '"') { field += '"'; i++; }
+      else if (char === '"') state = 'closed';
+      else field += char;
+    } else if (char === ',' || char === '\n') {
+      row.push(field);
+      field = '';
+      state = 'start';
+      if (char === '\n') {
+        if (row.some(value => value !== '')) rows.push(row);
+        row = [];
+      }
+    } else if (char === '"' && state === 'start') state = 'quoted';
+    else {
+      if (state === 'closed' || char === '"') throw new InputError(`Comillas inválidas en el registro ${rows.length + 1}.`);
+      field += char;
+      state = 'plain';
+    }
+  }
+  return rows;
+}
+
+export const importHeader = ['sku','name','category','unit','supplier','barcode','cost','minimum'];
+
+export function importProducts(db, text) {
+  const [header, ...records] = parseCSV(text);
+  if (header?.join(',') !== importHeader.join(',')) throw new InputError('Usa los encabezados exactos de la plantilla CSV.');
+  if (!records.length || records.length > 1000) throw new InputError('El CSV debe incluir entre 1 y 1,000 productos.');
+  const ids = Object.fromEntries(['categories','units','suppliers'].map(table => [table, new Map(all(db, `SELECT id,name FROM ${table}`)
+    .map(row => [row.name.toLocaleLowerCase('es'), row.id]))]));
+  const skus = new Set(all(db, 'SELECT sku FROM products').map(row => row.sku));
+  const barcodes = new Set(all(db, 'SELECT barcode FROM products WHERE barcode IS NOT NULL').map(row => row.barcode));
+  const errors = [];
+  const rows = [];
+  for (const [index, record] of records.entries()) {
+    try {
+      if (record.length !== importHeader.length) throw new InputError('Número de columnas incorrecto.');
+      const [sku, name, category, unit, supplier, barcode, cost, minimum] = record.map(cell => cell.trim());
+      const key = sku.normalize('NFC').toUpperCase();
+      if (!sku || key.length > 64 || !name || name.length > 120 || barcode.length > 64 ||
+          /[\u0000-\u001f\u007f]/u.test(sku + name + barcode)) throw new InputError('Revisa SKU, nombre o código de barras.');
+      if (skus.has(key)) throw new InputError(`SKU duplicado (${sku}).`);
+      if (barcode && barcodes.has(barcode)) throw new InputError('Código de barras duplicado.');
+      const categoryId = ids.categories.get(category.toLocaleLowerCase('es'));
+      const unitId = ids.units.get(unit.toLocaleLowerCase('es'));
+      const supplierId = ids.suppliers.get(supplier.toLocaleLowerCase('es'));
+      if (!categoryId || !unitId || (supplier && !supplierId)) throw new InputError('Categoría, unidad o proveedor sin registrar.');
+      decimal(cost, 'Costo', 2, true);
+      decimal(minimum, 'Mínimo', 3, true);
+      skus.add(key);
+      if (barcode) barcodes.add(barcode);
+      rows.push({ sku, name, category: categoryId, unit: unitId, supplier: supplierId ?? '', barcode, cost, minimum });
+    } catch (error) {
+      if (!(error instanceof InputError)) throw error;
+      errors.push(`Registro ${index + 1}: ${error.message}`);
+    }
+  }
+  return { rows, errors };
+}
+
+export function csv(rows) {
+  return '\uFEFF' + rows.map(row => row.map(value => {
+    let cell = String(value ?? '');
+    if (typeof value === 'string' && /^\s*[=+\-@\t\r]/u.test(cell)) cell = "'" + cell;
+    return '"' + cell.replaceAll('"', '""') + '"';
+  }).join(',')).join('\r\n') + '\r\n';
+}
+
+export function stockRows(db) {
+  return all(db, `SELECT s.*,p.sku,p.name,u.name AS unit,l.place
+    FROM stock s JOIN products p ON p.id=s.product JOIN units u ON u.id=p.unit
+    JOIN (${locationsQuery}) l ON l.id=s.location ORDER BY p.sku,l.place`);
+}
+
+export const stockCSV = db => csv([
+  ['SKU','Producto','Ubicación','Unidad','Existencias'],
+  ...stockRows(db).map(row => [row.sku,row.name,row.place,row.unit,Number(displayQty(row.balance))])
+]);

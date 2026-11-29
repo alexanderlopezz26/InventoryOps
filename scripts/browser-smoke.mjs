@@ -1,0 +1,137 @@
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { createServer } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+
+const executable = process.argv[2];
+if (!executable) throw new Error('Indica la ruta al ejecutable de un navegador Chromium existente.');
+const work = await mkdtemp(join(tmpdir(),'inventoryops-browser-'));
+const children = [];
+let socket;
+
+async function until(check) {
+  for (let i = 0; i < 75; i++) {
+    try {
+      const result = await check();
+      if (result) return result;
+    } catch {}
+    await delay(100);
+  }
+  throw new Error('No apareció el estado esperado en el navegador.');
+}
+
+function launch(command,args,options = {}) {
+  const child = spawn(command,args,{ stdio:'ignore',windowsHide:true,...options });
+  child.on('error',()=>{});
+  children.push(child);
+  return child;
+}
+
+try {
+  const probe = createServer().listen(0,'127.0.0.1');
+  await once(probe,'listening');
+  const port = probe.address().port;
+  await new Promise(resolve=>probe.close(resolve));
+  const origin = 'http://127.0.0.1:'+port;
+  launch(process.execPath,['--disable-warning=ExperimentalWarning','app.mjs'],{
+    env:{...process.env,INVENTORY_DB:join(work,'browser.sqlite'),INVENTORY_PORT:String(port)}
+  });
+  await until(async()=>(await fetch(origin)).ok);
+  launch(executable,[
+    '--headless=new','--disable-gpu','--no-first-run','--no-default-browser-check','--disable-extensions',
+    '--disable-background-networking','--disable-sync','--disable-component-update',
+    '--proxy-server=http://127.0.0.1:1','--proxy-bypass-list=127.0.0.1',
+    '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1',
+    '--remote-debugging-port=0','--remote-debugging-address=127.0.0.1','--user-data-dir='+work,'about:blank'
+  ]);
+  const debugPort = await until(async()=>(await readFile(join(work,'DevToolsActivePort'),'utf8')).split('\n')[0].trim());
+  const targets = await (await fetch(`http://127.0.0.1:${debugPort}/json/list`)).json();
+  socket = new WebSocket(targets.find(target=>target.type==='page').webSocketDebuggerUrl);
+  await once(socket,'open');
+  let id = 0;
+  const replies = new Map();
+  socket.addEventListener('message',({data})=>{
+    const message = JSON.parse(data);
+    const reply = replies.get(message.id);
+    if (reply) {
+      replies.delete(message.id);
+      if (message.error) reply.reject(new Error(message.error.message));
+      else reply.resolve(message.result);
+    }
+  });
+  const command = (method,params={})=>new Promise((resolve,reject)=>{
+    const request = ++id;
+    replies.set(request,{resolve,reject});
+    socket.send(JSON.stringify({id:request,method,params}));
+  });
+  const value = async expression => {
+    const reply = await command('Runtime.evaluate',{expression,returnByValue:true});
+    if (reply.exceptionDetails) throw new Error('La expresión de prueba falló.');
+    return reply.result.value;
+  };
+  const viewport = (width,height) => command('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});
+  const navigate = path => command('Page.navigate',{url:origin+path});
+  const waitFor = expression => until(()=>value(expression));
+  async function fitViewport() {
+    const dimensions = await value('({ width: document.documentElement.clientWidth, content: document.documentElement.scrollWidth })');
+    assert(dimensions.content <= dimensions.width,`Desbordamiento horizontal: ${dimensions.content} > ${dimensions.width}`);
+  }
+  const heading = async text => {
+    try { return await waitFor(`document.body?.innerText.includes(${JSON.stringify(text)})`); }
+    catch {
+      const state = await value('document.querySelector("[role=alert]")?.textContent ?? document.body?.innerText.slice(0,220)');
+      throw new Error('El navegador no mostró el estado esperado: '+text+'. Estado visible: '+state);
+    }
+  };
+  const keys = async (key, code, keyCode) => {
+    const params = {key,code,windowsVirtualKeyCode:keyCode,nativeVirtualKeyCode:keyCode};
+    await command('Input.dispatchKeyEvent',{...params,type:'keyDown',...(key === 'Enter' ? { text:'\r',unmodifiedText:'\r' } : {})});
+    await command('Input.dispatchKeyEvent',{...params,type:'keyUp'});
+  };
+  await viewport(1280,850);
+  await navigate('/');
+  await heading('Configura tu espacio');
+  await value(`document.forms[0].elements.name.value='Operador sintético';
+    document.forms[0].elements.password.value='Frase sintética de prueba';
+    document.forms[0].elements.demo.checked=true; document.forms[0].elements.demo.focus(); true`);
+  await keys('Tab','Tab',9);
+  assert.equal(await value('document.activeElement.textContent'),'Crear espacio');
+  await keys('Enter','Enter',13);
+  await heading('Alertas de inventario');
+  await fitViewport();
+
+  await navigate('/movimientos');
+  await heading('Registrar movimiento');
+  await waitFor('document.querySelector("form[data-movement] select[name=destination]").disabled');
+  await value(`var form = document.querySelector('form[data-movement]');
+    form.elements.product.value='1'; form.elements.location.value='1'; form.elements.quantity.value='1.25';
+    form.elements.note.value='Entrada desde navegador'; form.elements.note.focus(); true`);
+  await keys('Tab','Tab',9);
+  assert.equal(await value('document.activeElement.textContent'),'Registrar movimiento');
+  await keys('Enter','Enter',13);
+  await heading('Operación guardada.');
+  await heading('Entrada desde navegador');
+  await navigate('/movimientos');
+  await heading('Entrada desde navegador');
+
+  await viewport(390,844);
+  await navigate('/analisis');
+  await heading('Reabastecimiento y rotación');
+  await fitViewport();
+  assert.equal(await value('document.querySelector(".table-wrap").tabIndex'),0);
+  console.log('Chromium: configuración, entrada con teclado, persistencia, panel 1280×850 y análisis 390×844.');
+} finally {
+  socket?.close();
+  await Promise.all(children.map(async child=>{
+    if (child.exitCode === null && child.pid) {
+      const stopped = once(child,'exit');
+      child.kill();
+      await Promise.race([stopped,delay(2000)]);
+    }
+  }));
+  await rm(work,{recursive:true,force:true,maxRetries:8,retryDelay:200});
+}

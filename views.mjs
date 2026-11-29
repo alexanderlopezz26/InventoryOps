@@ -1,0 +1,317 @@
+import { all, one, key, displayQty } from './inventory.mjs';
+import { analyze, locationsQuery, productsQuery, stockRows } from './reports.mjs';
+
+const escapeMap = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+const e = value => String(value ?? '').replace(/[&<>"']/g, char => escapeMap[char]);
+const format = new Intl.NumberFormat('es-MX', { maximumFractionDigits: 3 });
+const quantity = value => value == null ? '—' : format.format(value / 1000);
+const number = value => value == null ? '—' : format.format(value);
+const date = value => e(value?.replace('T', ' ').slice(0, 16));
+const hidden = (name, value) => `<input type="hidden" name="${name}" value="${e(value)}">`;
+const field = (label, name, value = '', attrs = 'required') =>
+  `<label>${label}<input name="${name}" value="${e(value)}" ${attrs}></label>`;
+const select = (label, name, rows, value, optional = false) => `<label>${label}<select name="${name}" ${optional ? '' : 'required'}>
+  <option value="">${optional ? 'Sin seleccionar' : 'Seleccionar'}</option>
+  ${rows.map(([id, description]) => `<option value="${e(id)}"${String(id) === String(value) ? ' selected' : ''}>${e(description)}</option>`).join('')}
+  </select></label>`;
+const choice = (rows, label = 'name') => rows.map(row => [row.id, row[label]]);
+const textArea = (label, name, value = '', attrs = 'required') =>
+  `<label>${label}<textarea name="${name}" ${attrs}>${e(value)}</textarea></label>`;
+const button = (label, style = '') => `<button class="${style}">${label}</button>`;
+const panel = (title, content, trail = '') => `<section class="panel"><header class="panel-title"><h2>${title}</h2>${trail}</header>${content}</section>`;
+const table = (heads, rows, empty = 'Todavía no hay registros.') => rows.length
+  ? `<div class="table-wrap" tabindex="0" role="region" aria-label="Tabla de ${e(heads[0].toLowerCase())}"><table><thead><tr>${heads.map(head => `<th scope="col">${head}</th>`).join('')}</tr></thead><tbody>
+      ${rows.map(columns => `<tr>${columns.map((cell, i) => i === 0 ? `<th scope="row">${cell}</th>` : `<td>${cell}</td>`).join('')}</tr>`).join('')}
+    </tbody></table></div>` : `<p class="empty">${empty}</p>`;
+const actionLabels = {
+  in: 'Entrada', out: 'Salida por demanda', return_in: 'Devolución de cliente', return_out: 'Devolución a proveedor',
+  adjust_in: 'Ajuste positivo', adjust_out: 'Ajuste negativo', transfer: 'Transferencia', count: 'Conteo físico',
+  receive: 'Recepción', order: 'Orden de compra', close: 'Cierre de orden', master: 'Catálogo', product: 'Producto',
+  import: 'Importación', user: 'Alta de usuario', 'user-status': 'Estado de cuenta', 'user-password': 'Cambio de contraseña',
+  setup: 'Configuración inicial'
+};
+const roleLabels = { admin: 'Administrador', operator: 'Operador', reader: 'Consulta' };
+const qtyAttrs = 'required inputmode="decimal" placeholder="0.000"';
+const label = (text, tone = 'neutral') => `<span class="badge ${tone}">${text}</span>`;
+const link = (href, text, style = '') => `<a class="${style}" href="${e(href)}">${text}</a>`;
+const nav = [
+  ['/', 'Resumen', 'grid'], ['/catalogo', 'Catálogo', 'box'], ['/existencias', 'Existencias', 'layers'],
+  ['/movimientos', 'Movimientos', 'flow'], ['/compras', 'Compras', 'cart'], ['/conteos', 'Conteos', 'check'],
+  ['/analisis', 'Análisis', 'chart'], ['/datos', 'Importar y exportar', 'file'], ['/admin', 'Administración', 'lock']
+];
+const icon = name => ({
+  grid: '▦', box: '◇', layers: '▤', flow: '⇄', cart: '▱', check: '✓', chart: '▥', file: '▧', lock: '⊙'
+}[name]);
+
+function document(title, body) {
+  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>${e(title)} · InventoryOps</title><link rel="stylesheet" href="/style.css"><script src="/client.js" defer></script>
+    </head><body>${body}</body></html>`;
+}
+
+const brand = '<span class="brand-mark" aria-hidden="true">I<span>O</span></span><span>Inventory<strong>Ops</strong></span>';
+export function login(setup, error = '') {
+  const title = setup ? 'Configura tu espacio' : 'Inicia sesión';
+  return document(title, `<main class="access"><div class="access-copy"><div class="brand">${brand}</div>
+    <div><h1>Tu inventario,<br>en orden.</h1><p>Controla existencias, registra operaciones y planifica compras desde un mismo lugar.</p></div>
+    </div><section class="access-form"><h2>${title}</h2>${setup ? '<p>Crea la primera cuenta de administrador. Puedes cargar un inventario sintético para practicar.</p>' : ''}
+    ${error ? `<p role="alert" class="notice error">${e(error)}</p>` : ''}
+    <form method="post" action="/${setup ? 'setup' : 'login'}" class="stack">
+    ${field('Usuario','name','','required maxlength="64" autocomplete="username" autofocus')}
+    <label>Contraseña<input type="password" name="password" required maxlength="128" ${setup ? 'minlength="14" autocomplete="new-password"' : 'autocomplete="current-password"'}></label>
+    ${setup ? '<label class="checkbox"><input type="checkbox" name="demo" value="1"> Cargar datos sintéticos</label>' : ''}
+    ${button(setup ? 'Crear espacio' : 'Entrar')}</form></section></main>`);
+}
+
+function chart(rows) {
+  const data = new Map();
+  // A single SKU keeps the plotted quantities in one unit of measure.
+  for (const point of rows[0]?.daily.slice(-28) ?? []) data.set(point.date, point.quantity);
+  if (!data.size) return '<p class="empty">Registra salidas para ver la evolución diaria de un producto.</p>';
+  const max = Math.max(1, ...data.values());
+  const points = [...data];
+  return `<div class="chart-caption"><strong>${e(rows[0].sku)}</strong><span>${e(rows[0].name)} · ${e(rows[0].unit)}</span></div>
+    <div class="chart" role="img" aria-label="Demanda diaria de ${e(rows[0].sku)}. Consulta los valores debajo.">
+    ${points.map(([day, value]) => `<span title="${day} · ${quantity(value)}"><meter min="0" max="${max}" value="${value}">${quantity(value)}</meter></span>`).join('')}
+    </div><div class="chart-axis"><span>${points[0][0]}</span><span>${points.at(-1)[0]}</span></div>
+    <details><summary>Ver valores diarios</summary>${table(['Fecha','Salidas'],points.map(([day,value]) => [day,quantity(value)]))}</details>`;
+}
+
+function dashboard(db) {
+  const rows = analyze(db);
+  const low = rows.filter(row => row.low).length;
+  const pending = one(db, 'SELECT COUNT(*) AS count FROM orders o WHERE closed=0 AND EXISTS (SELECT 1 FROM order_lines l WHERE l.order_id=o.id AND l.received<l.quantity)').count;
+  const stats = [
+    ['Productos registrados', rows.length, '◇', 'blue'], ['Existencias bajas', low, '↘', 'amber'],
+    ['Órdenes pendientes', pending, '▱', 'teal'], ['Valor a costo de referencia', number(rows.reduce((sum,row) => sum+row.stockValue,0)), '∑', 'violet']
+  ];
+  const attention = rows.filter(row => row.risk || row.low || row.overdue).sort((a,b) => Number(b.risk)-Number(a.risk)).slice(0,8);
+  return `<div class="stats">${stats.map(([caption,value,symbol,tone]) => `<div class="stat"><span class="stat-icon ${tone}" aria-hidden="true">${symbol}</span>
+    <span class="stat-label">${caption}</span><strong>${value}</strong></div>`).join('')}</div>
+    <div class="split dashboard">${panel('Alertas de inventario',table(['Producto','Señal','Existencias','Sugerido'],
+    attention.map(row => [`<strong>${e(row.sku)}</strong><small>${e(row.name)}</small>`, row.risk ? label('Riesgo','danger') : row.overdue ? label('Compra vencida','warn') : label('Bajo','warn'),quantity(row.stock),quantity(row.suggestion)]),
+    'No hay alertas de inventario.'),link('/analisis','Ver análisis','text-link'))}
+    ${panel('Demanda observada',chart(rows))}</div>
+    ${panel('Actividad reciente',historyTable(all(db, 'SELECT * FROM history ORDER BY id DESC LIMIT 8')),link('/movimientos','Ver historial','text-link'))}`;
+}
+
+function historyTable(rows) {
+  return table(['Movimiento','Producto','Ubicación','Cambio','Saldo','Fecha UTC','Motivo / referencia'],
+    rows.map(row => [`${e(actionLabels[row.action] ?? row.action)}<small>#${row.operation} · ${e(row.actor)}</small>`, e(row.sku), e(row.place),
+      row.delta > 0 ? `+${quantity(row.delta)}` : quantity(row.delta), quantity(row.balance), date(row.at),
+      `${e(row.note)}${row.order_id ? `<small>OC-${row.order_id}</small>` : ''}`]));
+}
+
+export function page(db, user, requestUrl, csrf, options = {}) {
+  const path = requestUrl.pathname;
+  const q = requestUrl.searchParams;
+  const admin = user.role === 'admin';
+  const editor = user.role !== 'reader';
+  const current = nav.find(([url]) => url === path);
+  const title = current?.[1] ?? 'Página no encontrada';
+  const productList = () => all(db, productsQuery + ' ORDER BY sku');
+  const placeList = () => all(db, locationsQuery + ' ORDER BY place');
+  const productChoices = () => productList().map(row => [row.id, `${row.sku} · ${row.name} (${row.unit_name})`]);
+  const places = () => choice(placeList(), 'place');
+  const saved = options.values ?? {};
+  const draft = action => options.action === action ? saved : {};
+  const form = (action, content, submit, extra = '') => `<form method="post" action="/${action}" class="form-grid" ${extra}>
+    ${hidden('csrf',csrf)}${hidden('request',draft(action).request ?? key())}${hidden('back',path)}${content}
+    ${submit ? `<div class="form-actions">${button(submit)}</div>` : ''}</form>`;
+  let content = '<p>Selecciona una sección del menú.</p>';
+  if (path === '/') content = dashboard(db);
+  if (path === '/catalogo') {
+    const search = (q.get('q') ?? '').toLocaleLowerCase('es');
+    const items = productList().filter(row => [row.name,row.sku,row.barcode,row.category_name].some(value => value?.toLocaleLowerCase('es').includes(search)));
+    content = panel('Productos', `<form class="filters">${field('Buscar SKU, nombre, categoría o código','q',q.get('q'),'maxlength="120"')}${button('Buscar','secondary')}</form>` +
+      table(['SKU','Producto','Categoría','Unidad','Proveedor','Mínimo','Código de barras'], items.map(row => [
+        admin ? link('/catalogo?producto='+row.id,e(row.sku),'text-link') : e(row.sku),e(row.name),e(row.category_name),e(row.unit_name),e(row.supplier_name ?? '—'),
+        quantity(row.minimum),e(row.barcode ?? '—')])), admin ? link('/catalogo?producto=nuevo#producto','Nuevo producto','primary') : '');
+    if (admin && (q.has('producto') || options.action === 'product')) {
+      const item = one(db, 'SELECT * FROM products WHERE id=?', Number(q.get('producto')) || 0) ?? {};
+      const input = { ...item, cost: item.cost == null ? '0' : item.cost / 100, minimum: item.minimum == null ? '0' : displayQty(item.minimum), ...draft('product') };
+      content += `<div id="producto">${panel(input.id ? 'Editar producto' : 'Nuevo producto',form('product',
+        hidden('id',input.id) + field('SKU','sku',input.sku,'required maxlength="64"') + field('Nombre','name',input.name,'required maxlength="120"') +
+        select('Categoría','category',choice(all(db,'SELECT * FROM categories ORDER BY name')),input.category) +
+        select('Unidad','unit',choice(all(db,'SELECT * FROM units ORDER BY name')),input.unit) +
+        select('Proveedor preferido','supplier',choice(all(db,'SELECT * FROM suppliers ORDER BY name')),input.supplier,true) +
+        field('Código de barras','barcode',input.barcode,'maxlength="64"') + field('Costo unitario','cost',input.cost,qtyAttrs) +
+        field('Mínimo manual','minimum',input.minimum,qtyAttrs),'Guardar producto'))}</div>`;
+    }
+    if (admin) {
+      for (const [kind, name] of Object.entries({ categories:'Categorías', units:'Unidades de medida', suppliers:'Proveedores', warehouses:'Almacenes', locations:'Ubicaciones' })) {
+        const rows = kind === 'locations' ? placeList() : all(db,`SELECT * FROM ${kind} ORDER BY name`);
+        const edit = rows.find(row => String(row.id) === q.get(kind));
+        const input = draft('master').kind === kind ? draft('master') : edit ?? {};
+        content += `<details class="panel" id="${kind}" ${(q.has(kind) || input.kind) ? 'open' : ''}><summary>${name} <span class="summary-count">${rows.length}</span></summary>
+        ${table(['Nombre',...(kind === 'suppliers' ? ['Plazo'] : [])],rows.map(row => [
+          link(`/catalogo?${kind}=${row.id}#${kind}`,e(row.place ?? row.name),'text-link'),...(kind === 'suppliers' ? [`${row.lead} días`] : [])
+        ]))}
+        ${form('master',hidden('kind',kind)+hidden('id',input.id)+field('Nombre','name',input.name,'required maxlength="120"')+
+          (kind === 'suppliers' ? field('Plazo en días','lead',input.lead ?? 7,'required type="number" min="1" max="365"') : '')+
+          (kind === 'locations' ? select('Almacén','warehouse',choice(all(db,'SELECT * FROM warehouses ORDER BY name')),input.warehouse) : ''),
+          input.id ? 'Guardar cambios' : 'Agregar')}</details>`;
+      }
+    }
+  }
+  if (path === '/existencias') {
+    const search = (q.get('q') ?? '').toLocaleLowerCase('es');
+    const rows = stockRows(db).filter(row => (!q.get('location') || String(row.location) === q.get('location')) &&
+      [row.sku,row.name].some(value => value.toLocaleLowerCase('es').includes(search)));
+    content = panel('Saldo por ubicación',`<form class="filters">${field('Buscar producto','q',q.get('q'),'maxlength="120"')}
+      ${select('Ubicación','location',places(),q.get('location'),true)}${button('Filtrar','secondary')}</form>` +
+      table(['SKU','Producto','Ubicación','Saldo','Unidad'],rows.map(row => [e(row.sku),e(row.name),e(row.place),quantity(row.balance),e(row.unit)]),
+      'Todavía no hay saldos para este filtro. Registra una entrada o recepción para crear existencias.'),link('/export/stock','Descargar CSV','text-link'));
+  }
+  if (path === '/movimientos') {
+    const input = draft('move');
+    if (editor) content = panel('Registrar movimiento', form('move',
+      select('Tipo de movimiento','kind',Object.entries(actionLabels).slice(0,7),input.kind ?? 'in') +
+      select('Producto','product',productChoices(),input.product) + select('Ubicación','location',places(),input.location) +
+      select('Destino de transferencia','destination',places(),input.destination,true) +
+      field('Cantidad','quantity',input.quantity,qtyAttrs) + field('Motivo o referencia','note',input.note,'required maxlength="240"'),
+      'Registrar movimiento','data-movement'));
+    else content = '';
+    const history = all(db,`SELECT * FROM history WHERE (?=0 OR product=?) AND (?='' OR action=?)
+      AND substr(at,1,10)>=? AND substr(at,1,10)<=? AND id<? ORDER BY id DESC LIMIT 51`,
+    Number(q.get('product')) || 0,Number(q.get('product')) || 0,q.get('kind') ?? '',q.get('kind') ?? '',
+    q.get('from') || '0000',q.get('to') || '9999',Number(q.get('before')) || Number.MAX_SAFE_INTEGER);
+    const next = new URLSearchParams(q);
+    if (history.length > 50) next.set('before',history[49].id);
+    content += panel('Historial de movimientos',`<form class="filters">
+      ${select('Producto','product',productChoices(),q.get('product'),true)}
+      ${select('Movimiento','kind',Object.entries(actionLabels).slice(0,9),q.get('kind'),true)}
+      ${field('Desde (UTC)','from',q.get('from'),'type="date"')}${field('Hasta (UTC)','to',q.get('to'),'type="date"')}
+      ${button('Filtrar','secondary')}</form>${historyTable(history.slice(0,50))}${history.length > 50 ? link('/movimientos?'+next,'Ver anteriores','text-link pagination') : ''}`,
+      link('/export/history','Descargar CSV','text-link'));
+  }
+  if (path === '/conteos') {
+    const input = draft('move');
+    const product = Number(q.get('product') ?? input.product);
+    const location = Number(q.get('location') ?? input.location);
+    const selected = productChoices().find(([id])=>id===product)?.[1];
+    const place = places().find(([id])=>id===location)?.[1];
+    const stock = selected && place ? one(db,'SELECT balance,version FROM stock WHERE product=? AND location=?',product,location)
+      ?? { balance: 0, version: 0 } : null;
+    content = (editor ? panel('Conciliar conteo físico',`<form class="filters">
+      ${select('Producto','product',productChoices(),product)}${select('Ubicación','location',places(),location)}${button('Consultar saldo','secondary')}</form>
+      ${stock ? `<p class="notice">Saldo registrado para ${e(selected)} en ${e(place)}: <strong>${quantity(stock.balance)}</strong>.</p>` +
+      form('move',hidden('kind','count')+hidden('product',product)+hidden('location',location)+hidden('version',stock.version)+
+        field('Cantidad contada','quantity',options.status === 409 ? '' : input.quantity,qtyAttrs) + field('Motivo o referencia','note',input.note,'required maxlength="240"'),
+        'Conciliar inventario') : ''}`) : '') + panel('Conteos registrados',table(['Producto','Ubicación','Registrado','Contado','Diferencia','Fecha UTC','Responsable / motivo'],
+      all(db,"SELECT * FROM history WHERE action='count' ORDER BY id DESC LIMIT 100").map(row =>
+        [e(row.sku),e(row.place),quantity(row.prior),quantity(row.counted),quantity(row.delta),date(row.at),`${e(row.actor)}<small>${e(row.note)}</small>`])));
+  }
+  if (path === '/compras') {
+    const selected = Number(q.get('orden') ?? options.order);
+    const orders = all(db,`SELECT o.*,s.name AS supplier_name,p.place,
+      EXISTS(SELECT 1 FROM order_lines l WHERE l.order_id=o.id AND l.received<l.quantity) AS pending
+      FROM orders o JOIN suppliers s ON s.id=o.supplier JOIN (${locationsQuery}) p ON p.id=o.location ORDER BY o.id DESC`);
+    const state = row => row.closed ? label('Cerrada') : row.pending ? label('Pendiente','warn') : label('Recibida','good');
+    const order = orders.find(row=>row.id===selected);
+    content = panel('Órdenes de compra',table(['Orden','Proveedor','Destino','Fecha esperada','Estado'],
+      orders.filter(row => q.get('estado') !== 'pendiente' || (!row.closed && row.pending)).map(row => [
+        link('/compras?orden='+row.id+'#orden','OC-'+row.id,'text-link'),e(row.supplier_name),e(row.place),e(row.due),state(row)
+      ])), `<div class="inline">${q.get('estado') === 'pendiente' ? link('/compras','Todas','text-link') : link('/compras?estado=pendiente','Pendientes','text-link')}
+      ${editor ? link('/compras?nueva=1#nueva','Nueva orden','primary') : ''}</div>`);
+    if (editor && (q.has('nueva') || options.action === 'order')) {
+      const input = { supplier:q.get('proveedor'),location:q.get('ubicacion'),...draft('order') };
+      const choices = productChoices();
+      const line = item => `<div class="purchase-line">${select('Producto','item',choices,item?.product,true)}
+        ${field('Cantidad solicitada','qty',item?.quantity,'inputmode="decimal" placeholder="0.000"')}</div>`;
+      content += `<div id="nueva">${panel('Nueva orden de compra',form('order',
+        select('Proveedor','supplier',choice(all(db,'SELECT * FROM suppliers ORDER BY name')),input.supplier) + select('Destino','location',places(),input.location) +
+        field('Fecha esperada (opcional)','due',input.due,'type="date"') + field('Referencia (opcional)','note',input.note,'maxlength="240"') +
+        `<fieldset class="wide"><legend>Productos solicitados</legend><div data-lines>${(input.lines ?? [{product:q.get('producto'),quantity:q.get('cantidad')},{},{}]).map(line).join('')}</div>
+        <template data-line>${line({})}</template><button type="button" class="secondary" data-add-line hidden>Agregar renglón</button></fieldset>`,'Crear orden'))}</div>`;
+    }
+    if (order) {
+      const lines = all(db,'SELECT l.*,p.sku,p.name FROM order_lines l JOIN products p ON p.id=l.product WHERE l.order_id=? ORDER BY l.id',order.id);
+      content += `<div id="orden">${panel(`OC-${order.id}`,`<p class="notice">${e(order.supplier_name)} · ${e(order.place)} · Entrega ${e(order.due)}
+      ${order.note ? `<br>${e(order.note)}` : ''}</p>` +
+      table(['Producto','Solicitado','Recibido','Pendiente'],lines.map(row=>[`${e(row.sku)}<small>${e(row.name)}</small>`,quantity(row.quantity),quantity(row.received),quantity(row.quantity-row.received)])) +
+      (editor && !order.closed && order.pending ? `<h3>Registrar recepción</h3>` + form('receive',hidden('order',order.id) +
+        select('Renglón','line',lines.filter(row=>row.received<row.quantity).map(row=>[row.id,`${row.sku} · Pendiente ${quantity(row.quantity-row.received)}`]),draft('receive').line) +
+        field('Cantidad recibida','quantity',draft('receive').quantity,qtyAttrs) + field('Referencia de entrega','note',draft('receive').note,'required maxlength="240"'),
+        'Registrar recepción') + `<details class="close-order"><summary>Cerrar saldo pendiente</summary>${form('close',hidden('id',order.id) +
+          field('Motivo del cierre','note',draft('close').note,'required maxlength="240"'),'Cerrar orden')}</details>` : ''),state(order))}</div>`;
+      content += panel('Recepciones de la orden',historyTable(all(db,'SELECT * FROM history WHERE order_id=? ORDER BY id DESC',order.id)));
+    }
+  }
+  if (path === '/analisis') {
+    const rows = analyze(db, Number(q.get('location')) || 0);
+    const status = row=>[row.risk && label('Riesgo','danger'),row.low && label('Bajo','warn'),row.excess && label('Exceso','warn'),
+      row.stagnant && label('Sin rotación'),row.slow && label('Rotación baja'),row.days<28 && label('Historial corto')].filter(Boolean).join(' ') || label('En rango','good');
+    content = panel('Reabastecimiento y rotación',`<form class="filters">${select('Ubicación','location',places(),q.get('location'),true)}${button('Aplicar','secondary')}</form>
+      <p class="muted note">Demanda registrada en salidas. Rotación y ABC de hasta 90 días cerrados. La compra sugerida descuenta recepciones esperadas dentro del plazo.</p>` +
+      table(['Producto','ABC','Señales','Saldo','Pendiente / vencido','Seguridad','Reorden','Rotación','Compra sugerida'],rows.map(row=>[
+      link(`/analisis?location=${q.get('location') || ''}&product=${row.id}#detalle`,e(row.sku),'text-link')+`<small>${e(row.name)}</small>`,row.abc,status(row),
+      quantity(row.stock),`${quantity(row.pending)} / ${quantity(row.overdue)}`,quantity(row.safety),quantity(row.reorder),number(row.turnover),
+      `<strong>${quantity(row.suggestion)}</strong> <small>${e(row.unit)}</small>`])),link('/export/analysis'+(q.get('location') ? '?location='+encodeURIComponent(q.get('location')) : ''),'Descargar CSV','text-link'));
+    const row = rows.find(row=>String(row.id)===q.get('product'));
+    const requisition = row && editor && row.suggestion > 0 ? link('/compras?'+new URLSearchParams({
+      nueva:'1', producto:row.id, cantidad:displayQty(row.suggestion), proveedor:row.supplierId ?? '', ubicacion:q.get('location') ?? ''
+    })+'#nueva','Preparar orden','primary') : '';
+    if (row) content += `<div id="detalle">${panel('Cálculo · '+e(row.sku),`<dl class="facts">
+      <div><dt>Proveedor / plazo</dt><dd>${e(row.supplier ?? 'Sin proveedor preferido')} · ${row.lead} días${row.leadEstimated ? ' (supuesto)' : ''}</dd></div>
+      <div><dt>Demanda diaria observada</dt><dd>${quantity(row.average)} ${e(row.unit)} · ${row.days} días de historial disponible</dd></div>
+      <div><dt>Saldo medio del periodo</dt><dd>${quantity(row.averageStock)}</dd></div><div><dt>Recepción dentro del plazo</dt><dd>${quantity(row.timely)}</dd></div>
+      <div><dt>Nivel objetivo</dt><dd>${quantity(row.target)}</dd></div><div><dt>Compra sugerida</dt><dd>${quantity(row.suggestion)} ${e(row.unit)}</dd></div></dl>
+      <p class="muted note">${row.days < 28 ? 'Con menos de 28 días completos se utiliza el mínimo manual.' :
+        'Por debajo o al nivel de reorden, la sugerencia cubre la diferencia entre el objetivo y el saldo más recepciones a tiempo. El objetivo cubre el plazo de compra y 14 días adicionales.'}</p>`
+      + chart([row]),requisition)}</div>`;
+  }
+  if (path === '/datos') {
+    content = panel('Reportes CSV',`<div class="download-list">${link('/export/stock','Existencias por ubicación','secondary')}${link('/export/history','Historial de movimientos','secondary')}
+      ${link('/export/analysis','Reabastecimiento y rotación','secondary')}${link('/export/template','Plantilla de productos','secondary')}</div>`);
+    if (admin) {
+      const source = options.source ?? draft('import').csv ?? '';
+      const preview = options.preview;
+      content += panel('Importar productos',`<p class="muted note">Carga un CSV UTF-8 separado por comas o pega su contenido. Registra primero las categorías, unidades y proveedores que aparecen en el archivo.</p>` +
+      form('import',`<label class="wide">Archivo CSV<input type="file" data-csv accept=".csv,text/csv"></label>${textArea('Contenido CSV','csv',source,'required class="csv-input" spellcheck="false"')}`,
+        'Validar archivo') + (preview ? `<section class="preview"><h3>Resultado de la validación</h3>
+          <p>${preview.rows.length} válidos · ${preview.errors.length} con errores</p>
+          ${preview.errors.length ? `<ul class="notice error">${preview.errors.map(error=>`<li>${e(error)}</li>`).join('')}</ul>` :
+            table(['SKU','Producto'],preview.rows.slice(0,10).map(row=>[e(row.sku),e(row.name)])) +
+            form('import',hidden('csv',source)+hidden('confirm',options.confirm),'Confirmar importación')}
+          </section>` : ''));
+    }
+  }
+  if (path === '/admin' && admin) {
+    const users = all(db,'SELECT id,name,role,active FROM users ORDER BY name');
+    content = panel('Usuarios y permisos',table(['Usuario','Rol','Estado','Acciones'],users.map(row=>[
+      e(row.name),e(roleLabels[row.role]),row.active ? label('Activo','good') : label('Inactivo'),
+      `${row.id === user.id ? '' : form('user-status',hidden('id',row.id)+hidden('active',row.active ? 0 : 1),row.active ? 'Desactivar' : 'Activar')}
+      <details><summary>Cambiar contraseña</summary>${form('user-password',hidden('id',row.id) +
+      '<label>Nueva contraseña<input type="password" name="password" required minlength="14" maxlength="128" autocomplete="new-password"></label>','Cambiar contraseña')}</details>`
+    ])) + `<h3>Crear cuenta</h3>` + form('user',field('Usuario','name',draft('user').name,'required maxlength="64" autocomplete="off"') +
+      select('Rol','role',Object.entries(roleLabels),draft('user').role) +
+      '<label>Contraseña inicial<input type="password" name="password" required minlength="14" maxlength="128" autocomplete="new-password"></label>','Crear cuenta'));
+    content += panel('Auditoría',table(['Operación','Responsable','Fecha UTC','Motivo / referencia','Entidad'],
+      all(db,'SELECT o.*,u.name AS actor FROM operations o JOIN users u ON u.id=o.actor ORDER BY o.id DESC LIMIT 100').map(row=>
+        [`#${row.id} · ${e(actionLabels[row.action] ?? row.action)}`,e(row.actor),date(row.at),e(row.note),e(row.entity ?? '—')])));
+  }
+  const intro = {
+    '/': 'Supervisa existencias, abastecimiento y actividad reciente.',
+    '/catalogo': 'Gestiona productos, unidades, proveedores y estructura de almacenes.',
+    '/existencias': 'Consulta el saldo registrado en cada ubicación.',
+    '/movimientos': 'Registra operaciones y consulta su trazabilidad.',
+    '/compras': 'Consulta las entregas esperadas, recibidas y pendientes.',
+    '/conteos': 'Compara el inventario físico con el saldo registrado.',
+    '/analisis': 'Consulta la demanda observada y prioriza las compras.',
+    '/datos': 'Valida catálogos y descarga reportes de operación.',
+    '/admin': 'Administra accesos y revisa operaciones registradas.'
+  }[path];
+  return document(title,`<a class="skip" href="#main">Saltar al contenido</a><div class="shell">
+    <aside class="sidebar"><a class="brand" href="/">${brand}</a><nav aria-label="Principal">
+    ${nav.filter(([href])=>href !== '/admin' || admin).map(([href,name,item])=>`<a href="${href}" ${path === href ? 'aria-current="page"' : ''}>
+      <span class="nav-icon" aria-hidden="true">${icon(item)}</span>${name}</a>`).join('')}</nav>
+    <div class="account"><div class="avatar" aria-hidden="true">${e(user.name.slice(0,2).toUpperCase())}</div>
+    <div><strong>${e(user.name)}</strong><small>${roleLabels[user.role]}</small></div>
+    <form method="post" action="/logout">${hidden('csrf',csrf)}<button class="logout" title="Cerrar sesión" aria-label="Cerrar sesión">↗</button></form></div></aside>
+    <main id="main"><header class="page-head"><div><h1>${title}</h1><p>${intro ?? ''}</p></div>
+      ${path === '/' && editor ? link('/movimientos','Registrar movimiento','primary') : ''}</header>
+    ${options.error ? `<p class="notice error" role="alert" tabindex="-1">${e(options.error)}</p>` : ''}
+    ${q.has('guardado') ? '<p class="notice success" role="status">Operación guardada.</p>' : ''}
+    ${content}</main></div>`);
+}

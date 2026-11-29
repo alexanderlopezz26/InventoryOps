@@ -1,0 +1,137 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { open, all, one, run } from '../inventory.mjs';
+import { server } from '../app.mjs';
+import { makeBackup, restore } from '../backup.mjs';
+
+const testPassphrase = 'Synthetic fixture only';
+const field = (html,name) => html.match(new RegExp(`name="${name}" value="([a-f0-9]+)"`))?.[1];
+
+test('HTTP journey, roles, request validation, CSV and verified recovery',async t=>{
+  const directory = await mkdtemp(join(tmpdir(),'inventoryops-test-'));
+  const file = join(directory,'local.sqlite');
+  const db = open(file);
+  const service = server(db);
+  service.listen(0,'127.0.0.1');
+  await once(service,'listening');
+  t.after(async()=>{
+    await new Promise(resolve=>service.close(resolve));
+    db.close();
+    await rm(directory,{recursive:true,force:true});
+  });
+  const base = 'http://127.0.0.1:'+service.address().port;
+  let session = '';
+  const get = (path, cookie=session) => fetch(base+path,{headers:{Cookie:cookie}});
+  const post = (path, fields, { cookie=session, origin=base }={})=>fetch(base+path,{
+    method:'POST',redirect:'manual',headers:{Cookie:cookie,Origin:origin},body:new URLSearchParams(fields)
+  });
+  const cookieOf = response => response.headers.get('set-cookie').split(';')[0];
+  const form = async (path,action) => {
+    const html = await (await get(path)).text();
+    const part = html.split(`action="/${action}"`)[1];
+    assert(part, 'Expected form '+action);
+    return { csrf:field(part,'csrf'),request:field(part,'request') };
+  };
+  assert.match(await (await get('/')).text(),/Configura tu espacio/);
+  assert.equal((await get('/api/v1/products')).status,401);
+  assert.equal((await post('/setup',{name:'Administrador',password:testPassphrase},{origin:'http://invalid.localhost'})).status,403);
+  const setup = await post('/setup',{name:'Administrador',password:testPassphrase,demo:'1'});
+  assert.equal(setup.status,303);
+  assert.match(setup.headers.get('set-cookie'),/HttpOnly; SameSite=Strict/);
+  session = cookieOf(setup);
+  assert.match(await (await get('/')).text(),/Alertas de inventario/);
+  assert.equal((await post('/setup',{name:'Otro',password:testPassphrase})).status,409);
+  assert.equal((await post('/move',{csrf:'bad'})).status,403);
+  const dashboardResponse = await get('/');
+  assert.match(dashboardResponse.headers.get('content-security-policy'),/frame-ancestors 'none'/);
+  assert.equal(dashboardResponse.headers.get('referrer-policy'),'same-origin');
+  assert.equal((await get('/schema.sql')).status,404);
+  const products = await (await get('/api/v1/products?limit=2')).json();
+  assert.equal(products.data.length,2);
+  assert.equal(products.next,products.data[1].id);
+  assert.equal((await get('/api/v1/products?limit=NaN')).status,422);
+
+  const order = await post('/order',[
+    ...Object.entries(await form('/compras?nueva=1','order')),
+    ['supplier','1'],['location','1'],['item','1'],['qty','5'],['item','2'],['qty','2']
+  ]);
+  assert.equal(order.status,303);
+  const orderPath = order.headers.get('location');
+  const orderId = Number(new URL(orderPath,base).searchParams.get('orden'));
+  const line = one(db,'SELECT id FROM order_lines WHERE order_id=? AND product=1',orderId).id;
+  const baseStock = one(db,'SELECT balance FROM stock WHERE product=1 AND location=1').balance;
+  const receipt = { ...await form(orderPath,'receive'),order:orderId,line,quantity:'2.25',note:'Entrega sintética' };
+  // Duplicate submissions arrive through two independent HTTP requests.
+  const responses = await Promise.all([post('/receive',receipt),post('/receive',receipt)]);
+  assert.deepEqual(responses.map(response=>response.status),[303,303]);
+  assert.equal(one(db,'SELECT received FROM order_lines WHERE id=?',line).received,2250);
+  assert.equal(one(db,'SELECT balance FROM stock WHERE product=1 AND location=1').balance,baseStock+2250);
+  const excessive = await post('/receive',{...await form(orderPath,'receive'),order:orderId,line,quantity:'4',note:'Otra entrega sintética'});
+  assert.equal(excessive.status,409);
+  assert.match(await excessive.text(),/supera la cantidad pendiente/);
+
+  const stock = one(db,'SELECT version FROM stock WHERE product=1 AND location=1');
+  const count = await post('/move',{...await form('/conteos?product=1&location=1','move'),kind:'count',product:1,location:1,
+    version:stock.version,quantity:'9',note:'Conteo <sintético>'});
+  assert.equal(count.status,303);
+  assert.match(await (await get(count.headers.get('location'))).text(),/Conteo &lt;sintético&gt;/);
+  assert.equal(one(db,'SELECT balance FROM stock WHERE product=1 AND location=1').balance,9000);
+  const insufficient = await post('/move',{ ...await form('/movimientos','move'),kind:'out',product:1,location:1,quantity:'99',note:'Prueba' });
+  assert.equal(insufficient.status,409);
+  assert.match(await insufficient.text(),/value="99"/);
+
+  const csvText = 'sku,name,category,unit,supplier,barcode,cost,minimum\nIMPORT-1,Ejemplo,Empaque,pieza,,,3,2';
+  const staged = await post('/import',{...await form('/datos','import'),csv:csvText});
+  const preview = await staged.text();
+  assert.match(preview,/1 válidos/);
+  assert.equal(one(db,"SELECT 1 FROM products WHERE sku='IMPORT-1'"),undefined);
+  const confirmPart = preview.split('action="/import"')[2];
+  const confirmation = { csrf:field(confirmPart,'csrf'),request:field(confirmPart,'request'),confirm:field(confirmPart,'confirm') };
+  assert.equal((await post('/import',{...confirmation,csv:csvText+'0'})).status,409);
+  assert.equal((await post('/import',{...confirmation,csv:csvText})).status,303);
+  assert.equal((await post('/import',{...confirmation,csv:csvText})).status,303);
+  assert.equal((await get('/export/stock')).headers.get('content-disposition'),'attachment; filename="existencias.csv"');
+
+  const accountPage = await (await get('/admin')).text();
+  const csrf = field(accountPage,'csrf');
+  const created = await post('/user',{...await form('/admin','user'),name:'Consulta',role:'reader',password:testPassphrase});
+  assert.equal(created.status,303);
+  const reader = cookieOf(await post('/login',{name:'Consulta',password:testPassphrase},{cookie:''}));
+  assert.equal((await get('/admin',reader)).status,403);
+  assert.equal((await get('/api/v1/stock',reader)).status,200);
+  const readerHtml = await (await get('/movimientos',reader)).text();
+  assert(!readerHtml.includes('action="/move"'));
+  assert.equal((await post('/move',{csrf:field(readerHtml,'csrf'),request:'test'},{cookie:reader})).status,403);
+  const readerId = one(db,"SELECT id FROM users WHERE name='Consulta'").id;
+  const disabled = await post('/user-status',{csrf,request:'disable-reader-test',id:readerId,active:0});
+  assert.equal(disabled.status,303);
+  assert.equal((await get('/api/v1/stock',reader)).status,401);
+  assert.equal(one(db,"SELECT action FROM operations WHERE request='disable-reader-test'").action,'user-status');
+  assert.equal((await post('/user',{...await form('/admin','user'),name:'Operaciones',role:'operator',password:testPassphrase})).status,303);
+  const operator = cookieOf(await post('/login',{name:'Operaciones',password:testPassphrase},{cookie:''}));
+  const operatorPage = await (await get('/movimientos',operator)).text();
+  assert(operatorPage.includes('action="/move"'));
+  const operatorCsrf = field(operatorPage,'csrf');
+  assert.equal((await post('/product',{csrf:operatorCsrf,request:'forbidden-test'},{cookie:operator})).status,403);
+  assert.equal((await post('/move',{csrf:operatorCsrf,request:'allowed-operator',kind:'out',product:1,location:1,quantity:1,note:'Salida de prueba'},{cookie:operator})).status,303);
+  assert.equal(one(db,'SELECT balance FROM stock WHERE product=1 AND location=1').balance,8000);
+
+  const snapshot = join(directory,'backup.sqlite');
+  const recovered = join(directory,'recovered.sqlite');
+  await makeBackup(file,snapshot);
+  await restore(snapshot,recovered);
+  const restored = open(recovered);
+  try {
+    assert.deepEqual(all(restored,'SELECT * FROM ledger ORDER BY id'),all(db,'SELECT * FROM ledger ORDER BY id'));
+    assert.equal(one(restored,'SELECT COUNT(*) AS n FROM sessions').n,0);
+  } finally { restored.close(); }
+  await assert.rejects(restore(snapshot,recovered),/EEXIST/);
+  const tampered = open(snapshot);
+  try { run(tampered,"UPDATE products SET name='Modificación sin cambiar el número de filas' WHERE id=1"); }
+  finally { tampered.close(); }
+  await assert.rejects(restore(snapshot,join(directory,'tampered.sqlite')),/huella/);
+});
