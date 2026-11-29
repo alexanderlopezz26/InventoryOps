@@ -2,6 +2,8 @@
 
 Aplicación local en español para registrar existencias, conciliar almacenes y planificar compras de una pequeña o mediana empresa. Usa un navegador y una base SQLite persistente. Todas las funciones operativas están disponibles sin conexión a internet.
 
+Versión local estable en Git `v1.0.0`.
+
 ## Inicio rápido
 
 1. Usa **Node.js 24 LTS**, versión **24.22.3 o un parche posterior de la rama 24**, y un navegador moderno. Git sirve para obtener el código. Consulta las descargas oficiales si el equipo carece de Node. [Node.js](https://nodejs.org/en/download)
