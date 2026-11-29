@@ -8,6 +8,33 @@ export const productsQuery = `SELECT p.*,c.name AS category_name,u.name AS unit_
 export const locationsQuery = `SELECT l.*,w.name || ' / ' || l.name AS place
   FROM locations l JOIN warehouses w ON w.id=l.warehouse`;
 
+export function historyScope(query) {
+  const scope = new URLSearchParams();
+  for (const name of ['product','location','kind','from','to']) {
+    const value = query.get(name);
+    if (value) scope.set(name,value);
+  }
+  return scope;
+}
+
+export function historyRows(db, scope, page) {
+  const conditions = [];
+  const values = [];
+  const columns = {
+    product:'product=?', location:'location=?', kind:'action=?', from:'at>=?', to:'at<=?'
+  };
+  for (const [name,value] of scope) {
+    conditions.push(columns[name]);
+    values.push(name === 'to' ? value+'T23:59:59.999Z' : value);
+  }
+  if (page?.before) {
+    conditions.push('id<?');
+    values.push(page.before);
+  }
+  const where = conditions.length ? ' WHERE '+conditions.join(' AND ') : '';
+  return all(db, 'SELECT * FROM history'+where+' ORDER BY id DESC'+(page ? ' LIMIT 51' : ''), ...values);
+}
+
 export function analyze(db, location = 0, date = new Date()) {
   // Only complete UTC days enter the demand estimate. Live stock and orders include today.
   const end = day(date);
@@ -117,10 +144,12 @@ export const importHeader = ['sku','name','category','unit','supplier','barcode'
 
 export function importProducts(db, text) {
   const [header, ...records] = parseCSV(text);
-  if (header?.join(',') !== importHeader.join(',')) throw new InputError('Usa los encabezados exactos de la plantilla CSV.');
+  if (header?.length !== importHeader.length || !importHeader.every((column,index)=>header[index] === column)) {
+    throw new InputError('Usa los encabezados exactos de la plantilla CSV.');
+  }
   if (!records.length || records.length > 1000) throw new InputError('El CSV debe incluir entre 1 y 1,000 productos.');
   const ids = Object.fromEntries(['categories','units','suppliers'].map(table => [table, new Map(all(db, `SELECT id,name FROM ${table}`)
-    .map(row => [row.name.toLocaleLowerCase('es'), row.id]))]));
+    .map(row => [row.name.toLocaleLowerCase('es'), row]))]));
   const skus = new Set(all(db, 'SELECT sku FROM products').map(row => row.sku));
   const barcodes = new Set(all(db, 'SELECT barcode FROM products WHERE barcode IS NOT NULL').map(row => row.barcode));
   const errors = [];
@@ -134,15 +163,16 @@ export function importProducts(db, text) {
           /[\u0000-\u001f\u007f]/u.test(sku + name + barcode)) throw new InputError('Revisa SKU, nombre o código de barras.');
       if (skus.has(key)) throw new InputError(`SKU duplicado (${sku}).`);
       if (barcode && barcodes.has(barcode)) throw new InputError('Código de barras duplicado.');
-      const categoryId = ids.categories.get(category.toLocaleLowerCase('es'));
-      const unitId = ids.units.get(unit.toLocaleLowerCase('es'));
-      const supplierId = ids.suppliers.get(supplier.toLocaleLowerCase('es'));
-      if (!categoryId || !unitId || (supplier && !supplierId)) throw new InputError('Categoría, unidad o proveedor sin registrar.');
+      const categoryMatch = ids.categories.get(category.normalize('NFC').toLocaleLowerCase('es'));
+      const unitMatch = ids.units.get(unit.normalize('NFC').toLocaleLowerCase('es'));
+      const supplierMatch = ids.suppliers.get(supplier.normalize('NFC').toLocaleLowerCase('es'));
+      if (!categoryMatch || !unitMatch || (supplier && !supplierMatch)) throw new InputError('Categoría, unidad o proveedor sin registrar.');
       decimal(cost, 'Costo', 2, true);
       decimal(minimum, 'Mínimo', 3, true);
       skus.add(key);
       if (barcode) barcodes.add(barcode);
-      rows.push({ sku, name, category: categoryId, unit: unitId, supplier: supplierId ?? '', barcode, cost, minimum });
+      rows.push({ sku, name, category: categoryMatch.id, unit: unitMatch.id, supplier: supplierMatch?.id ?? '', barcode, cost, minimum,
+        categoryName:categoryMatch.name, unitName:unitMatch.name, supplierName:supplierMatch?.name ?? '' });
     } catch (error) {
       if (!(error instanceof InputError)) throw error;
       errors.push(`Registro ${index + 1}: ${error.message}`);

@@ -96,6 +96,42 @@ test('HTTP journey, roles, request validation, CSV and verified recovery',async 
   assert.equal((await post('/import',{...confirmation,csv:csvText})).status,303);
   assert.equal((await get('/export/stock')).headers.get('content-disposition'),'attachment; filename="existencias.csv"');
 
+  const addCategory = async (name,id='') => post('/master',{
+    ...await form('/catalogo','master'),kind:'categories',name,id
+  });
+  assert.equal((await addCategory('Temporal')).status,303);
+  const originalCategory = one(db,'SELECT id FROM categories WHERE name=?','Temporal').id;
+  const anotherCSV = csvText.replace('IMPORT-1','IMPORT-2').replace('Empaque','Temporal');
+  const anotherStage = await post('/import',{...await form('/datos','import'),csv:anotherCSV});
+  const anotherConfirmation = (await anotherStage.text()).split('action="/import"')[2];
+  assert.equal((await addCategory('Archivada',originalCategory)).status,303);
+  assert.equal((await addCategory('Temporal')).status,303);
+  const outdated = await post('/import',{
+    csrf:field(anotherConfirmation,'csrf'),request:field(anotherConfirmation,'request'),
+    confirm:field(anotherConfirmation,'confirm'),csv:anotherCSV
+  });
+  assert.equal(outdated.status,409);
+  assert.match(await outdated.text(),/catálogo cambió/);
+  assert.equal(one(db,'SELECT id FROM products WHERE sku=?','IMPORT-2'),undefined);
+  const restaged = await post('/import',{...await form('/datos','import'),csv:anotherCSV});
+  const fresh = (await restaged.text()).split('action="/import"')[2];
+  assert.equal((await post('/import',{csrf:field(fresh,'csrf'),request:field(fresh,'request'),
+    confirm:field(fresh,'confirm'),csv:anotherCSV})).status,303);
+  assert.equal(one(db,'SELECT category FROM products WHERE sku=?','IMPORT-2').category,
+    one(db,'SELECT id FROM categories WHERE name=?','Temporal').id);
+
+  const stockPage = await (await get('/existencias')).text();
+  assert.match(stockPage,/\/movimientos\?product=1&amp;location=1#historial/);
+  const scoped = await (await get('/export/history?product=1&location=1&before=1')).text();
+  assert.match(scoped,/Conteo <sintético>/);
+  assert.doesNotMatch(scoped,/EMP-002|B-02/);
+  const firstPage = await (await get('/movimientos?product=1&location=1')).text();
+  assert.match(firstPage,/Descargar CSV filtrado/);
+  const more = await (await get('/movimientos?location=1')).text();
+  assert.match(more,/\?location=1&amp;before=\d+#historial/);
+  const dateScoped = await (await get('/export/history?product=1&location=1&kind=count&from=2000-01-01&to=2000-01-01')).text();
+  assert.doesNotMatch(dateScoped,/Conteo <sintético>/);
+
   const accountPage = await (await get('/admin')).text();
   const csrf = field(accountPage,'csrf');
   const created = await post('/user',{...await form('/admin','user'),name:'Consulta',role:'reader',password:testPassphrase});

@@ -1,5 +1,5 @@
-import { all, one, key, displayQty } from './inventory.mjs';
-import { analyze, locationsQuery, productsQuery, stockRows } from './reports.mjs';
+import { all, balance, one, key, displayQty } from './inventory.mjs';
+import { analyze, historyRows, historyScope, locationsQuery, productsQuery, stockRows } from './reports.mjs';
 
 const escapeMap = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 const e = value => String(value ?? '').replace(/[&<>"']/g, char => escapeMap[char]);
@@ -160,7 +160,10 @@ export function page(db, user, requestUrl, csrf, options = {}) {
       [row.sku,row.name].some(value => value.toLocaleLowerCase('es').includes(search)));
     content = panel('Saldo por ubicación',`<form class="filters">${field('Buscar producto','q',q.get('q'),'maxlength="120"')}
       ${select('Ubicación','location',places(),q.get('location'),true)}${button('Filtrar','secondary')}</form>` +
-      table(['SKU','Producto','Ubicación','Saldo','Unidad'],rows.map(row => [e(row.sku),e(row.name),e(row.place),quantity(row.balance),e(row.unit)]),
+      table(['SKU','Producto','Ubicación','Saldo','Unidad','Trazabilidad'],rows.map(row => [
+        e(row.sku),e(row.name),e(row.place),quantity(row.balance),e(row.unit),
+        link(`/movimientos?product=${row.product}&location=${row.location}#historial`,`Ver movimientos<span class="visually-hidden"> de ${e(row.sku)} en ${e(row.place)}</span>`,'text-link')
+      ]),
       'Todavía no hay saldos para este filtro. Registra una entrada o recepción para crear existencias.'),link('/export/stock','Descargar CSV','text-link'));
   }
   if (path === '/movimientos') {
@@ -172,18 +175,22 @@ export function page(db, user, requestUrl, csrf, options = {}) {
       field('Cantidad','quantity',input.quantity,qtyAttrs) + field('Motivo o referencia','note',input.note,'required maxlength="240"'),
       'Registrar movimiento','data-movement'));
     else content = '';
-    const history = all(db,`SELECT * FROM history WHERE (?=0 OR product=?) AND (?='' OR action=?)
-      AND substr(at,1,10)>=? AND substr(at,1,10)<=? AND id<? ORDER BY id DESC LIMIT 51`,
-    Number(q.get('product')) || 0,Number(q.get('product')) || 0,q.get('kind') ?? '',q.get('kind') ?? '',
-    q.get('from') || '0000',q.get('to') || '9999',Number(q.get('before')) || Number.MAX_SAFE_INTEGER);
-    const next = new URLSearchParams(q);
+    const scope = historyScope(q);
+    const cursor = Number(q.get('before'));
+    const before = Number.isSafeInteger(cursor) && cursor > 0 ? cursor : null;
+    const history = historyRows(db,scope,{ before });
+    const next = new URLSearchParams(scope);
     if (history.length > 50) next.set('before',history[49].id);
-    content += panel('Historial de movimientos',`<form class="filters">
+    content += `<div id="historial" tabindex="-1">${panel('Historial de movimientos',`<form class="filters" action="/movimientos#historial">
       ${select('Producto','product',productChoices(),q.get('product'),true)}
+      ${select('Ubicación','location',places(),q.get('location'),true)}
       ${select('Movimiento','kind',Object.entries(actionLabels).slice(0,9),q.get('kind'),true)}
       ${field('Desde (UTC)','from',q.get('from'),'type="date"')}${field('Hasta (UTC)','to',q.get('to'),'type="date"')}
-      ${button('Filtrar','secondary')}</form>${historyTable(history.slice(0,50))}${history.length > 50 ? link('/movimientos?'+next,'Ver anteriores','text-link pagination') : ''}`,
-      link('/export/history','Descargar CSV','text-link'));
+      ${button('Filtrar','secondary')}${scope.size ? link('/movimientos#historial','Limpiar filtros','text-link') : ''}</form>
+      ${historyTable(history.slice(0,50))}
+      <div class="inline">${before ? link('/movimientos?'+scope+'#historial','Ver más recientes','text-link pagination') : ''}
+      ${history.length > 50 ? link('/movimientos?'+next+'#historial','Ver anteriores','text-link pagination') : ''}</div>`,
+      link('/export/history'+(scope.size ? '?'+scope : ''),scope.size ? 'Descargar CSV filtrado' : 'Descargar CSV','text-link'))}</div>`;
   }
   if (path === '/conteos') {
     const input = draft('move');
@@ -191,8 +198,7 @@ export function page(db, user, requestUrl, csrf, options = {}) {
     const location = Number(q.get('location') ?? input.location);
     const selected = productChoices().find(([id])=>id===product)?.[1];
     const place = places().find(([id])=>id===location)?.[1];
-    const stock = selected && place ? one(db,'SELECT balance,version FROM stock WHERE product=? AND location=?',product,location)
-      ?? { balance: 0, version: 0 } : null;
+    const stock = selected && place ? balance(db,product,location) : null;
     content = (editor ? panel('Conciliar conteo físico',`<form class="filters">
       ${select('Producto','product',productChoices(),product)}${select('Ubicación','location',places(),location)}${button('Consultar saldo','secondary')}</form>
       ${stock ? `<p class="notice">Saldo registrado para ${e(selected)} en ${e(place)}: <strong>${quantity(stock.balance)}</strong>.</p>` +
@@ -272,7 +278,9 @@ export function page(db, user, requestUrl, csrf, options = {}) {
         'Validar archivo') + (preview ? `<section class="preview"><h3>Resultado de la validación</h3>
           <p>${preview.rows.length} válidos · ${preview.errors.length} con errores</p>
           ${preview.errors.length ? `<ul class="notice error">${preview.errors.map(error=>`<li>${e(error)}</li>`).join('')}</ul>` :
-            table(['SKU','Producto'],preview.rows.slice(0,10).map(row=>[e(row.sku),e(row.name)])) +
+            table(['SKU','Producto','Categoría','Unidad','Proveedor'],preview.rows.slice(0,10).map(row=>[
+              e(row.sku),e(row.name),e(row.categoryName),e(row.unitName),e(row.supplierName || '—')
+            ])) +
             form('import',hidden('csv',source)+hidden('confirm',options.confirm),'Confirmar importación')}
           </section>` : ''));
     }

@@ -118,12 +118,32 @@ try {
   await navigate('/movimientos');
   await heading('Entrada desde navegador');
 
+  await navigate('/existencias');
+  await heading('Saldo por ubicación');
+  assert.equal(await value(`document.querySelector('a[href="/movimientos?product=1&location=1#historial"]').focus();
+    document.activeElement.textContent.includes('EMP-001')`),true);
+  await keys('Enter','Enter',13);
+  await waitFor('location.hash === "#historial" && document.querySelector("#historial select[name=location]")?.value === "1"');
+  assert.equal(await value('document.querySelector("#historial select[name=product]").value'),'1');
+  assert.equal(await value('document.querySelector("#historial").innerText.includes("Entrada desde navegador")'),true);
+
+  await navigate('/datos');
+  await heading('Importar productos');
+  await value(`document.querySelector('textarea[name=csv]').value =
+    'sku,name,category,unit,supplier,barcode,cost,minimum\\nSMOKE-CSV,Caja sintética,Empaque,pieza,,,4,1';
+    document.querySelector('button:not(.logout)[type=submit], form[action="/import"] button').focus(); true`);
+  await keys('Enter','Enter',13);
+  await heading('Resultado de la validación');
+  await value(`[...document.querySelectorAll('button')].find(button=>button.textContent==='Confirmar importación').focus(); true`);
+  await keys('Enter','Enter',13);
+  await heading('Operación guardada.');
+
   await viewport(390,844);
   await navigate('/analisis');
   await heading('Reabastecimiento y rotación');
   await fitViewport();
   assert.equal(await value('document.querySelector(".table-wrap").tabIndex'),0);
-  console.log('Chromium: configuración, entrada con teclado, persistencia, panel 1280×850 y análisis 390×844.');
+  console.log('Chromium: configuración, entrada con teclado, persistencia, trazabilidad, CSV, panel 1280×850 y análisis 390×844.');
 } finally {
   socket?.close();
   await Promise.all(children.map(async child=>{

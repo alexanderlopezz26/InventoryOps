@@ -1,7 +1,7 @@
 import { backup, DatabaseSync } from 'node:sqlite';
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { constants, copyFile, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { constants, copyFile, lstat, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { all, one } from './inventory.mjs';
@@ -26,7 +26,11 @@ export function validate(db) {
         SELECT balance, SUM(delta) OVER (PARTITION BY product,location ORDER BY id) AS calculated FROM ledger
       ) WHERE balance<>calculated LIMIT 1`) ||
       one(db,`SELECT 1 FROM order_lines ol LEFT JOIN ledger l ON l.order_line=ol.id
-        GROUP BY ol.id HAVING ol.received<>COALESCE(SUM(l.delta),0) LIMIT 1`)) {
+        GROUP BY ol.id HAVING ol.received<>COALESCE(SUM(l.delta),0) LIMIT 1`) ||
+      one(db,`SELECT 1 FROM operations o LEFT JOIN ledger l ON l.operation=o.id
+        WHERE o.action='transfer' GROUP BY o.id
+        HAVING COUNT(l.id)<>2 OR SUM(l.delta)<>0 OR MIN(l.delta)>=0 OR COUNT(DISTINCT l.product)<>1
+          OR COUNT(DISTINCT l.location)<>2 LIMIT 1`)) {
     throw new Error('La base no pasó las verificaciones de esquema, integridad o conciliación.');
   }
 }
@@ -52,9 +56,8 @@ export async function makeBackup(source, destination) {
   }
 }
 
-export async function restore(source, destination) {
-  const target = resolve(destination);
-  const temp = await mkdtemp(join(tmpdir(),'inventoryops-restore-'));
+async function withVerifiedBackup(source, work) {
+  const temp = await mkdtemp(join(tmpdir(),'inventoryops-verify-'));
   try {
     const expected = (await readFile(source+'.sha256','utf8')).trim();
     const snapshot = join(temp,'snapshot.sqlite');
@@ -62,19 +65,30 @@ export async function restore(source, destination) {
     if (!/^[a-f0-9]{64}$/.test(expected) || await sha256(snapshot) !== expected) throw new Error('La huella del respaldo no coincide.');
     const check = readOnly(snapshot);
     try { validate(check); } finally { check.close(); }
+    if (work) await work(snapshot);
+  } finally {
+    await rm(temp,{recursive:true,force:true});
+  }
+}
+
+export async function verifyBackup(source) {
+  await withVerifiedBackup(source);
+}
+
+export async function restore(source, destination) {
+  const target = resolve(destination);
+  await withVerifiedBackup(source, async snapshot=>{
     for (const suffix of ['-wal','-shm','-journal']) {
       try {
-        await readFile(target+suffix,{flag:'r'});
+        await lstat(target+suffix);
         throw new Error('Ya existen archivos auxiliares para el destino.');
       } catch (error) { if (error.code !== 'ENOENT') throw error; }
     }
     // Publish a closed, self-contained snapshot with sessions revoked.
     const reopened = new DatabaseSync(snapshot);
     try {
-      reopened.exec('PRAGMA journal_mode=DELETE; DELETE FROM sessions');
+      reopened.exec('PRAGMA trusted_schema=OFF; PRAGMA journal_mode=DELETE; DELETE FROM sessions');
     } finally { reopened.close(); }
     await copyFile(snapshot,target,constants.COPYFILE_EXCL);
-  } finally {
-    await rm(temp,{recursive:true,force:true});
-  }
+  });
 }

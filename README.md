@@ -2,7 +2,7 @@
 
 Aplicación local en español para registrar existencias, conciliar almacenes y planificar compras de una pequeña o mediana empresa. Usa un navegador y una base SQLite persistente. Todas las funciones operativas están disponibles sin conexión a internet.
 
-Versión local estable en Git `v1.0.0`.
+Versión local en Git `v1.1.0`. Abre bases y respaldos de `v1.0.0` con el mismo esquema SQLite.
 
 ## Inicio rápido
 
@@ -26,6 +26,7 @@ El arranque no requiere npm, compilación, descargas de dependencias, claves de 
 | Cargar datos propios | Arranca con una base vacía. En **Catálogo**, registra categorías, unidades, proveedores, almacenes y ubicaciones. Crea los productos o importa el CSV. Registra los saldos iniciales como entradas con referencia. |
 | Entradas, salidas, ajustes y devoluciones | Abre **Movimientos**. Selecciona tipo, producto y ubicación. Indica cantidad y la referencia de la operación. Las devoluciones de cliente suman. Las devoluciones a proveedor restan. |
 | Transferir | Elige **Transferencia**, origen y destino distintos. Los dos cambios se registran juntos. El historial comparte el identificador de operación. |
+| Rastrear un saldo | En **Existencias**, selecciona **Ver movimientos** en la fila del producto y ubicación. Puedes acotar por tipo de movimiento o fecha. **Descargar CSV filtrado** exporta todos los movimientos del filtro, incluidas las páginas anteriores. |
 | Comprar y recibir | En **Compras**, crea una orden con uno o más productos. La orden no cambia el stock. Selecciona el renglón, la cantidad realmente recibida y la referencia de entrega. Usa una referencia distinta por entrega de ese mismo renglón. Si el proveedor cancela lo que falta, cierra el saldo pendiente con un motivo. |
 | Conciliar un conteo | En **Conteos**, abre el saldo de un producto y ubicación antes de contar. Registra la cantidad física, incluso cero. Si otro movimiento cambió el saldo, la aplicación pide volver a contar. Consulta la cantidad anterior, el conteo y la diferencia en el historial. |
 | Priorizar compras | En **Análisis**, elige el SKU y, si necesitas abastecer un lugar concreto, filtra por ubicación. Revisa el plazo, la demanda, el saldo y las órdenes esperadas. **Preparar orden** prellena el producto y la cantidad para revisión. |
@@ -54,7 +55,7 @@ sku,name,category,unit,supplier,barcode,cost,minimum
 CAJA-01,"Caja, mediana",Empaque,pieza,,000019,24.50,12
 ```
 
-Usa nombres de catálogos registrados. Proveedor y código de barras son opcionales. El tamaño máximo es 175 KB y el límite es 1,000 productos. Valida primero, corrige las filas identificadas y confirma el lote. Una importación solo crea productos y se aplica completa. Para preservar ceros iniciales al editar una hoja de cálculo, configura la columna del código como texto. Los lectores que funcionan como teclado pueden introducir el código en la búsqueda del catálogo.
+Usa nombres de catálogos registrados. Proveedor y código de barras son opcionales. El tamaño máximo es 175 KB y el límite es 1,000 productos. Valida primero, revisa la categoría, unidad y proveedor de la vista previa y confirma el lote. Si cambia el catálogo y la vista previa deja de coincidir, vuelve a validar el CSV. Una importación solo crea productos y se aplica completa. Para preservar ceros iniciales al editar una hoja de cálculo, configura la columna del código como texto. Los lectores que funcionan como teclado pueden introducir el código en la búsqueda del catálogo.
 
 ### Integración local
 
@@ -76,6 +77,12 @@ node --disable-warning=ExperimentalWarning app.mjs backup data/respaldo-01.sqlit
 
 Conserva juntos el archivo y su pareja `respaldo-01.sqlite.sha256`, fuera del alcance de usuarios sin permiso. SQLite genera una copia coherente aunque la aplicación esté abierta. La huella detecta cambios accidentales. La copia incluye datos, usuarios y hashes de contraseñas, por lo que requiere la misma protección que la base activa.
 
+Puedes verificar el respaldo antes de necesitarlo. El comando comprueba la huella, la integridad de SQLite, los saldos, las recepciones y las transferencias en una copia temporal. Devuelve código 0 si pasa y código 1 si falla.
+
+```powershell
+node --disable-warning=ExperimentalWarning app.mjs verify-backup data/respaldo-01.sqlite
+```
+
 Recupera a una ruta nueva. La herramienta verifica huella, integridad y saldos, y revoca todas las sesiones restauradas. Inicia una instancia usando ese archivo y valida las existencias y órdenes antes de utilizarlo como base habitual.
 
 ```powershell
@@ -90,4 +97,4 @@ La comprobación de huella presupone un respaldo de procedencia confiable y una 
 
 `node --disable-warning=ExperimentalWarning --test` ejecuta pruebas unitarias e integración contra una conexión de loopback y una base sintética. Para repetir la prueba de navegador con Chromium o Edge ya instalado, ejecuta `node scripts/browser-smoke.mjs <ruta-al-ejecutable>` desde la raíz. Usa un perfil temporal.
 
-Consulta [Arquitectura y decisiones](ARCHITECTURE.md) para las fórmulas, límites y contratos, y [Evaluación de DevelopAnything](DEVELOPANYTHING_EVALUATION.md) para la evidencia de entrega.
+Consulta [Arquitectura y decisiones](ARCHITECTURE.md) para las fórmulas, límites y contratos, y [Evaluación de la evolución](DEVELOPANYTHING_EVALUATION_V2.md) para la comparación de versiones y los comandos de reproducción. La [evaluación inicial](DEVELOPANYTHING_EVALUATION.md) conserva la evidencia de `v1.0.0`.

@@ -105,7 +105,7 @@ function reference(db, table, value, label = named[table]) {
 }
 
 export function balance(db, product, location) {
-  return one(db, 'SELECT balance,version FROM stock WHERE product=? AND location=?', product, location)
+  return one(db, 'SELECT balance,id AS version FROM ledger WHERE product=? AND location=? ORDER BY id DESC LIMIT 1', product, location)
     ?? { balance: 0, version: 0 };
 }
 

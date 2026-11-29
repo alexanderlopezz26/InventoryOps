@@ -4,10 +4,10 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { all, one, run, open, transaction, mutate, credentials, checkPassword, key, digest, now, str, integer, InputError } from './inventory.mjs';
-import { analyze, csv, importHeader, importProducts, stockCSV } from './reports.mjs';
+import { analyze, csv, historyRows, historyScope, importHeader, importProducts, stockCSV } from './reports.mjs';
 import { seedDemo } from './demo.mjs';
 import { login, page } from './views.mjs';
-import { makeBackup, restore } from './backup.mjs';
+import { makeBackup, restore, verifyBackup } from './backup.mjs';
 
 const pages = new Set(['/','/catalogo','/existencias','/movimientos','/compras','/conteos','/analisis','/datos','/admin']);
 const destination = {
@@ -50,6 +50,10 @@ function safeEqual(left, right) {
     && timingSafeEqual(Buffer.from(left),Buffer.from(right));
 }
 
+function importSignature(token, source, binding) {
+  return createHmac('sha256',token).update('inventory-import-v2\n'+binding+'\n'+source).digest('hex');
+}
+
 async function payload(request) {
   if (request.headers['content-type']?.split(';')[0] !== 'application/x-www-form-urlencoded') {
     throw new InputError('El formulario no usa un formato compatible.',415);
@@ -88,7 +92,7 @@ function report(db,path,url) {
   if (path === '/export/template') return ['productos.csv',csv([importHeader])];
   if (path === '/export/history') return ['movimientos.csv',csv([
     ['operación','fecha_utc','tipo','sku','ubicación','delta','saldo','conteo','usuario','referencia','orden'],
-    ...all(db,'SELECT * FROM history ORDER BY id DESC').map(row=>[row.operation,row.at,row.action,row.sku,row.place,
+    ...historyRows(db,historyScope(url.searchParams)).map(row=>[row.operation,row.at,row.action,row.sku,row.place,
       row.delta/1000,row.balance/1000,row.counted == null ? '' : row.counted/1000,row.actor,row.note,row.order_id])
   ])];
   if (path === '/export/analysis') return ['analisis.csv',csv([
@@ -199,18 +203,28 @@ export function server(db) {
       if (!Object.hasOwn(destination,action)) throw new InputError('Página no encontrada.',404);
       const permitted = new Set(['request',...formFields[action].split(' ')]);
       input = Object.fromEntries(Object.entries(input).filter(([field])=>permitted.has(field)));
+      let result;
       if (action === 'import') {
         if (user.role !== 'admin') throw new InputError('Solo un administrador puede importar productos.',403);
         if (!input.csv || Buffer.byteLength(input.csv) > 175000) throw new InputError('Carga un CSV de hasta 175 KB.');
-        const confirm = createHmac('sha256',token).update('inventory-import\n'+input.csv).digest('hex');
-        const preview = importProducts(db,input.csv);
         if (!input.confirm) {
+          const preview = importProducts(db,input.csv);
+          const binding = digest(JSON.stringify(preview.rows));
+          const confirm = binding+importSignature(token,input.csv,binding);
           return send(response,200,page(db,user,new URL('/datos',origin),csrf,{ preview,confirm,source:input.csv }));
         }
-        if (!safeEqual(input.confirm,confirm)) throw new InputError('El archivo cambió. Vuelve a validarlo.',409);
-        Object.assign(input,preview);
-      }
-      const result = mutate(db,user,action,input);
+        const binding = input.confirm.slice(0,64);
+        if (!safeEqual(input.confirm,binding+importSignature(token,input.csv,binding))) {
+          throw new InputError('El archivo o su confirmación cambió. Vuelve a validarlo.',409);
+        }
+        result = transaction(db,()=>{
+          const preview = importProducts(db,input.csv);
+          const current = digest(JSON.stringify(preview.rows));
+          return mutate(db,user,action,{
+            ...input, rows:preview.rows, errors:binding === current ? preview.errors : ['El catálogo cambió.']
+          });
+        });
+      } else result = mutate(db,user,action,input);
       if (['user-password','user-status'].includes(action) && user.id === result.id) return redirect(response,'/',cookie('',0));
       let target = action === 'move' && input.kind === 'count' ? '/conteos' : destination[action];
       const query = new URLSearchParams({ guardado:'1' });
@@ -249,10 +263,14 @@ export function server(db) {
 
 async function main() {
   const [command, ...args] = process.argv.slice(2);
+  const usage = 'Uso: node app.mjs [backup <archivo> | verify-backup <respaldo> | restore <respaldo> <archivo-nuevo>]';
   const dbFile = resolve(process.env.INVENTORY_DB || 'data/inventory.sqlite');
   if (command === 'backup' && args.length === 1) {
     await makeBackup(dbFile,args[0]);
     console.log('Respaldo y huella creados.');
+  } else if (command === 'verify-backup' && args.length === 1) {
+    await verifyBackup(args[0]);
+    console.log('Respaldo verificado. La huella y las comprobaciones de inventario coinciden.');
   } else if (command === 'restore' && args.length === 2) {
     await restore(args[0],args[1]);
     console.log('Recuperación verificada en el nuevo archivo.');
@@ -266,7 +284,8 @@ async function main() {
       process.exitCode = 1;
     });
     service.listen(port,'127.0.0.1',()=>console.log(`InventoryOps → http://127.0.0.1:${port}`));
-  } else throw new InputError('Uso: node app.mjs [backup <archivo> | restore <respaldo> <archivo-nuevo>]');
+  } else if (command === '--help' && args.length === 0) console.log(usage);
+  else throw new InputError(usage);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
