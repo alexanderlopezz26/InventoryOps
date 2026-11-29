@@ -1,0 +1,130 @@
+import { all, day, decimal, integer, offset, one } from './inventory.mjs';
+import { analyze } from './reports.mjs';
+
+const trainingDays = 28;
+const minimumOrigins = 8;
+const alpha = .1;
+const sum = values => values.reduce((total,value)=>total+value,0);
+const mean = values => values.length ? sum(values)/values.length : 0;
+
+function averageRate(history) {
+  return mean(history.slice(-trainingDays));
+}
+
+export function intermittentRate(history) {
+  let size = 0, interval = 0, previous = -1, events = 0;
+  for (const [index,demand] of history.entries()) {
+    if (demand === 0) continue;
+    if (events === 0) {
+      size = demand;
+      interval = index+1;
+    } else {
+      size += alpha*(demand-size);
+      interval += alpha*(index-previous-interval);
+    }
+    previous = index;
+    events++;
+  }
+  return events < 3 ? null : (1-alpha/2)*size/interval;
+}
+
+export function forecast(history, horizon) {
+  const recent = history.slice(-trainingDays);
+  const activeDays = recent.filter(value=>value>0).length;
+  const baseline = averageRate(history);
+  const alternative = activeDays > 0 && activeDays <= recent.length/2 ? intermittentRate(history) : null;
+  const errors = { average:[], paired:[], sba:[] };
+  const last = history.length-horizon;
+  // 'origin' is the first day evaluated. Training ends on the previous day.
+  for (let origin=Math.max(trainingDays,last-27);origin<=last;origin++) {
+    const training = history.slice(0,origin);
+    const actual = sum(history.slice(origin,origin+horizon));
+    const error = averageRate(training)*horizon-actual;
+    errors.average.push(error);
+    const sba = intermittentRate(training);
+    if (sba !== null) {
+      errors.paired.push(error);
+      errors.sba.push(sba*horizon-actual);
+    }
+  }
+  const score = entries => entries.length >= minimumOrigins
+    ? { mae:mean(entries.map(Math.abs)), bias:mean(entries) } : null;
+  const alternativeScore = alternative === null ? null : score(errors.sba);
+  const origins = alternativeScore ? errors.paired : errors.average;
+  const scores = { average:score(origins), sba:alternativeScore };
+  const method = scores.sba && scores.average && scores.sba.mae < scores.average.mae ? 'sba' : 'average';
+  return {
+    method, rate:method === 'sba' ? alternative : baseline,
+    days:history.length, activeDays, origins:origins.length, horizon, ...scores
+  };
+}
+
+export function scenario(query, defaultLead) {
+  const checked = (name,label,defaultValue,min,max) => integer(query.get(name) || defaultValue,label,min,max);
+  return {
+    lead:checked('lead','Plazo',defaultLead,1,365),
+    coverage:checked('coverage','Cobertura después de la entrega',14,1,60),
+    percent:checked('demand','Demanda relativa',100,0,300),
+    capacity:query.get('capacity') ? decimal(query.get('capacity'),'Capacidad de este producto',3,true) : null
+  };
+}
+
+export function projectPlan({ history, stock, minimum, orders }, assumptions, date) {
+  const { lead,coverage,percent,capacity } = assumptions;
+  const comparison = forecast(history,lead);
+  const sufficient = history.length >= trainingDays;
+  const rate = sufficient ? comparison.rate*percent/100 : null;
+  const daily = rate ?? 0;
+  const recent = history.slice(-trainingDays);
+  const average = mean(recent);
+  const deviation = sufficient ? Math.sqrt(sum(recent.map(value=>(value-average)**2))/(recent.length-1)) : 0;
+  const safety = sufficient ? Math.ceil(1.645*deviation*percent/100*Math.sqrt(lead)) : null;
+  const reorder = Math.max(minimum,Math.ceil(daily*lead+(safety ?? 0)));
+  const target = Math.max(reorder,Math.ceil(daily*(lead+coverage)+(safety ?? 0)));
+  const from = day(date);
+  const due = day(offset(date,lead));
+  const byDay = new Map();
+  let overdue = 0, timely = 0;
+  for (const order of orders) {
+    if (order.due < from) {
+      overdue += order.quantity;
+      continue;
+    }
+    byDay.set(order.due,(byDay.get(order.due) ?? 0)+order.quantity);
+    if (order.due <= due) timely += order.quantity;
+  }
+  const timeline = [];
+  let close = stock;
+  for (let i=0;i<Math.max(21,lead+coverage);i++) {
+    const dateKey = day(offset(date,i));
+    const incoming = byDay.get(dateKey) ?? 0;
+    const opening = close+incoming;
+    close = opening-daily;
+    timeline.push({ date:dateKey,incoming,opening,close });
+  }
+  const shortage = sufficient ? timeline.find(row=>row.close < -1e-6)?.date ?? null : null;
+  const position = stock+timely;
+  const requested = position <= reorder || (shortage && shortage < due) ? Math.max(0,target-position) : 0;
+  const space = capacity === null ? requested : Math.max(0,Math.floor(capacity-Math.max(0,timeline[lead].opening)+1e-6));
+  const suggestion = Math.min(space,requested);
+  const aboveCapacity = capacity === null ? null : timeline.find(row=>
+    row.opening+(row.date >= due ? suggestion : 0) > capacity+1e-6)?.date ?? null;
+  return {
+    comparison, rate, safety, reorder, target, stock, position, timely, overdue, due, shortage,
+    requested, suggestion, aboveCapacity, timeline, assumptions
+  };
+}
+
+export function loadPlan(db, product, location, query, date = new Date()) {
+  const item = analyze(db,location,date,product)[0];
+  if (!item) return null;
+  const first = one(db,`SELECT MIN(o.at) AS at
+    FROM ledger l JOIN operations o ON o.id=l.operation WHERE l.product=? AND (?=0 OR l.location=?)`,
+  product,location,location).at?.slice(0,10);
+  const history = item.daily.filter(row=>first && row.date>=first).map(row=>row.quantity);
+  const orders = all(db,`SELECT o.due,SUM(l.quantity-l.received) AS quantity
+    FROM order_lines l JOIN orders o ON o.id=l.order_id
+    WHERE l.product=? AND o.closed=0 AND l.received<l.quantity AND (?=0 OR o.location=?)
+    GROUP BY o.due ORDER BY o.due`,product,location,location);
+  return { item, ...projectPlan({ history,stock:item.stock,minimum:item.minimum,orders },scenario(query,item.lead),date) };
+}

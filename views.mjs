@@ -1,5 +1,6 @@
-import { all, balance, one, key, displayQty } from './inventory.mjs';
+import { all, balance, one, key, displayQty, InputError } from './inventory.mjs';
 import { analyze, historyRows, historyScope, locationsQuery, productsQuery, stockRows } from './reports.mjs';
+import { loadPlan } from './planning.mjs';
 
 const escapeMap = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 const e = value => String(value ?? '').replace(/[&<>"']/g, char => escapeMap[char]);
@@ -37,10 +38,11 @@ const link = (href, text, style = '') => `<a class="${style}" href="${e(href)}">
 const nav = [
   ['/', 'Resumen', 'grid'], ['/catalogo', 'Catálogo', 'box'], ['/existencias', 'Existencias', 'layers'],
   ['/movimientos', 'Movimientos', 'flow'], ['/compras', 'Compras', 'cart'], ['/conteos', 'Conteos', 'check'],
-  ['/analisis', 'Análisis', 'chart'], ['/datos', 'Importar y exportar', 'file'], ['/admin', 'Administración', 'lock']
+  ['/analisis', 'Análisis', 'chart'], ['/planificacion', 'Planificación', 'plan'], ['/datos', 'Importar y exportar', 'file'],
+  ['/admin', 'Administración', 'lock']
 ];
 const icon = name => ({
-  grid: '▦', box: '◇', layers: '▤', flow: '⇄', cart: '▱', check: '✓', chart: '▥', file: '▧', lock: '⊙'
+  grid: '▦', box: '◇', layers: '▤', flow: '⇄', cart: '▱', check: '✓', chart: '▥', plan: '↗', file: '▧', lock: '⊙'
 }[name]);
 
 function document(title, body) {
@@ -100,6 +102,76 @@ function historyTable(rows) {
     rows.map(row => [`${e(actionLabels[row.action] ?? row.action)}<small>#${row.operation} · ${e(row.actor)}</small>`, e(row.sku), e(row.place),
       row.delta > 0 ? `+${quantity(row.delta)}` : quantity(row.delta), quantity(row.balance), date(row.at),
       `${e(row.note)}${row.order_id ? `<small>OC-${row.order_id}</small>` : ''}`]));
+}
+
+function planningPage(db,q,products,locations,editor) {
+  const product = products.find(([id])=>String(id)===q.get('product'))?.[0];
+  const location = q.get('location') || '0';
+  const choices = [[0,'Todas las ubicaciones'],...locations];
+  let plan, error;
+  if ((q.has('product') && !product) || !choices.some(([id])=>String(id)===location)) {
+    error = 'Selecciona un producto y una ubicación registrados.';
+  } else if (product) {
+    try { plan = loadPlan(db,product,Number(location),q); }
+    catch (failure) {
+      if (!(failure instanceof InputError)) throw failure;
+      error = failure.message;
+    }
+  }
+  const integerField = (caption,name,value,min,max) =>
+    field(caption,name,q.get(name) ?? value,`type="number" min="${min}" max="${max}"`);
+  const setup = panel('Supuestos del escenario',`<form class="form-grid" action="/planificacion" method="get">
+    ${select('Producto','product',products,q.get('product'))}
+    ${select('Ubicación','location',choices,location)}
+    ${integerField('Plazo (días, opcional)','lead',plan?.item.lead ?? '',1,365)}
+    ${integerField('Demanda relativa (%)','demand',100,0,300)}
+    ${integerField('Cobertura tras la entrega (días)','coverage',14,1,60)}
+    ${field('Capacidad de este producto (opcional)','capacity',q.get('capacity'),'inputmode="decimal" placeholder="Sin límite" maxlength="13"')}
+    <div class="form-actions inline">${button('Simular escenario')}${link('/planificacion','Restablecer','text-link')}</div>
+    </form>${error ? `<p class="notice error" role="alert" tabindex="-1">${e(error)}</p>` :
+      !plan ? '<p class="empty">Selecciona un producto para ver su demanda, recepciones y propuesta.</p>' : ''}`);
+  if (!plan) return setup;
+  const { item, comparison } = plan;
+  const unit = e(item.unit);
+  const qty = value => `${quantity(value)} ${unit}`;
+  const method = comparison.method === 'sba' ? 'Croston-SBA' : 'Media móvil de 28 días';
+  const proposal = editor && plan.suggestion > 0 ? link('/compras?'+new URLSearchParams({
+    nueva:'1',producto:item.id,cantidad:displayQty(plan.suggestion),proveedor:item.supplierId ?? '',
+    ubicacion:location === '0' ? '' : location, entrega:plan.due
+  })+'#nueva','Revisar propuesta de compra','primary') : '';
+  const alerts = [
+    plan.rate === null && 'Menos de 28 días completos desde el primer movimiento del ámbito. Se usa el mínimo manual y solo se muestran recepciones; falta una estimación de consumo.',
+    plan.rate !== null && comparison.activeDays === 0 && 'No hay salidas registradas en los últimos 28 días. Revisa faltantes y calidad del registro antes de interpretar el cero.',
+    plan.shortage && `Faltante proyectado el ${plan.shortage} sin la compra propuesta.`,
+    plan.shortage && plan.shortage < plan.due && 'El faltante ocurriría antes de que llegue una compra nueva. Revisa adelantar una entrega o transferir existencias.',
+    plan.overdue > 0 && `Recepciones vencidas: ${qty(plan.overdue)}. Quedan fuera de la proyección hasta actualizar su fecha.`,
+    plan.requested > plan.suggestion && `La capacidad reduce la propuesta de ${qty(plan.requested)} a ${qty(plan.suggestion)}.`,
+    plan.aboveCapacity && `La ocupación estimada al recibir excedería la capacidad el ${plan.aboveCapacity}.`
+  ].filter(Boolean);
+  const facts = [['Saldo actual',qty(plan.stock)],['Recepciones en plazo',qty(plan.timely)],['Reorden',qty(plan.reorder)],
+    ['Stock de seguridad',plan.safety === null ? 'Sin estimación' : qty(plan.safety)],
+    ['Compra propuesta',qty(plan.suggestion)],['Llegada estimada',plan.due]];
+  const summary = panel('Escenario · '+e(item.sku),`<p class="muted note">${e(item.name)} · ${e(choices.find(([id])=>String(id)===location)[1])}</p>
+    <dl class="facts">${facts.map(([caption,value])=>`<div><dt>${caption}</dt><dd>${value}</dd></div>`).join('')}</dl>
+    ${alerts.length ? `<ul class="plan-alerts">${alerts.map(alert=>`<li>${alert}</li>`).join('')}</ul>` : ''}
+    <p class="muted note">Objetivo ${qty(plan.target)} · Posición en plazo ${qty(plan.position)}${item.leadEstimated && !q.get('lead') ? ' · Plazo de 7 días supuesto' : ''}. La propuesta requiere confirmar una orden.</p>`,proposal);
+  const shown = plan.timeline.slice(0,28);
+  const max = Math.max(1,...shown.map(row=>Math.abs(row.close)));
+  const projection = panel('Saldo proyectado sin compra nueva',`<p class="muted note">${shown.length} primeros días · UTC · Las recepciones se aplican al inicio del día. Las barras rojas representan faltantes acumulados.</p>
+    <div class="chart projection-chart" role="img" aria-label="Saldo diario proyectado. Los valores exactos se muestran en la tabla.">
+    ${shown.map(row=>`<span class="${row.close < 0 ? 'deficit' : ''}" title="${row.date} · ${qty(row.close)}">
+      <meter min="0" max="${max}" value="${Math.abs(row.close)}">${qty(row.close)}</meter></span>`).join('')}</div>
+    <div class="chart-axis"><span>${shown[0].date}</span><span>${shown.at(-1).date}</span></div>
+    <details><summary>Ver calendario completo (${plan.timeline.length} días)</summary>
+    ${table(['Fecha UTC','Llegada programada','Saldo al cierre'],plan.timeline.map(row=>[row.date,qty(row.incoming),qty(row.close)]))}
+    </details>`);
+  const scores = panel('Comparación histórica',`<p class="muted note">${comparison.days} días completos · ${comparison.activeDays} con salida en los últimos 28 ·
+    ${comparison.origins} orígenes evaluados · Horizonte de ${comparison.horizon} días.</p>
+    <p><strong>Método del escenario</strong> ${plan.rate === null ? 'Mínimo manual' : method+' · '+qty(plan.rate)+' por día'}</p>
+    ${table(['Método','Error absoluto medio','Sesgo medio'],[['Media móvil de 28 días',comparison.average],['Croston-SBA',comparison.sba]]
+      .map(([name,score])=>[name,score ? qty(score.mae) : 'Sin evaluación',score ? qty(score.bias) : 'Sin evaluación']))}
+    <p class="muted note">Cada pronóstico histórico usa solo los días anteriores a su origen. Los errores se miden en demanda acumulada del horizonte antes del ajuste del escenario. Sesgo positivo indica sobreestimación. La validación retrospectiva orienta la elección del método.</p>`);
+  return setup+summary+projection+scores;
 }
 
 export function page(db, user, requestUrl, csrf, options = {}) {
@@ -221,7 +293,7 @@ export function page(db, user, requestUrl, csrf, options = {}) {
       ])), `<div class="inline">${q.get('estado') === 'pendiente' ? link('/compras','Todas','text-link') : link('/compras?estado=pendiente','Pendientes','text-link')}
       ${editor ? link('/compras?nueva=1#nueva','Nueva orden','primary') : ''}</div>`);
     if (editor && (q.has('nueva') || options.action === 'order')) {
-      const input = { supplier:q.get('proveedor'),location:q.get('ubicacion'),...draft('order') };
+      const input = { supplier:q.get('proveedor'),location:q.get('ubicacion'),due:q.get('entrega'),...draft('order') };
       const choices = productChoices();
       const line = item => `<div class="purchase-line">${select('Producto','item',choices,item?.product,true)}
         ${field('Cantidad solicitada','qty',item?.quantity,'inputmode="decimal" placeholder="0.000"')}</div>`;
@@ -265,8 +337,9 @@ export function page(db, user, requestUrl, csrf, options = {}) {
       <div><dt>Nivel objetivo</dt><dd>${quantity(row.target)}</dd></div><div><dt>Compra sugerida</dt><dd>${quantity(row.suggestion)} ${e(row.unit)}</dd></div></dl>
       <p class="muted note">${row.days < 28 ? 'Con menos de 28 días completos se utiliza el mínimo manual.' :
         'Por debajo o al nivel de reorden, la sugerencia cubre la diferencia entre el objetivo y el saldo más recepciones a tiempo. El objetivo cubre el plazo de compra y 14 días adicionales.'}</p>`
-      + chart([row]),requisition)}</div>`;
+      + chart([row]),`<div class="inline">${link('/planificacion?'+new URLSearchParams({product:row.id,location:q.get('location') || '0'}),'Simular escenario','secondary')}${requisition}</div>`)}</div>`;
   }
+  if (path === '/planificacion') content = planningPage(db,q,productChoices(),places(),editor);
   if (path === '/datos') {
     content = panel('Reportes CSV',`<div class="download-list">${link('/export/stock','Existencias por ubicación','secondary')}${link('/export/history','Historial de movimientos','secondary')}
       ${link('/export/analysis','Reabastecimiento y rotación','secondary')}${link('/export/template','Plantilla de productos','secondary')}</div>`);
@@ -307,6 +380,7 @@ export function page(db, user, requestUrl, csrf, options = {}) {
     '/compras': 'Consulta las entregas esperadas, recibidas y pendientes.',
     '/conteos': 'Compara el inventario físico con el saldo registrado.',
     '/analisis': 'Consulta la demanda observada y prioriza las compras.',
+    '/planificacion': 'Ajusta demanda, plazo y capacidad antes de revisar una compra.',
     '/datos': 'Valida catálogos y descarga reportes de operación.',
     '/admin': 'Administra accesos y revisa operaciones registradas.'
   }[path];

@@ -35,7 +35,7 @@ export function historyRows(db, scope, page) {
   return all(db, 'SELECT * FROM history'+where+' ORDER BY id DESC'+(page ? ' LIMIT 51' : ''), ...values);
 }
 
-export function analyze(db, location = 0, date = new Date()) {
+export function analyze(db, location = 0, date = new Date(), productId = null) {
   // Only complete UTC days enter the demand estimate. Live stock and orders include today.
   const end = day(date);
   const start = day(offset(date, -90));
@@ -44,23 +44,28 @@ export function analyze(db, location = 0, date = new Date()) {
     const result = Map.groupBy(rows, row => row.product);
     return product => result.get(product) ?? [];
   };
+  const ledgerProduct = productId === null ? '' : ' AND l.product=?';
+  const stockProduct = productId === null ? '' : ' AND product=?';
+  const productArgs = productId === null ? [] : [productId];
   const changes = group(all(db, `SELECT l.product,substr(o.at,1,10) AS date,
     SUM(l.delta) AS delta,SUM(CASE WHEN o.action='out' THEN -l.delta ELSE 0 END) AS demand
-    FROM operations o JOIN ledger l ON l.operation=o.id WHERE o.at>=? AND o.at<? AND (?=0 OR l.location=?)
-    GROUP BY l.product,date ORDER BY date`, start, end, location, location));
+    FROM operations o JOIN ledger l ON l.operation=o.id WHERE o.at>=? AND o.at<? AND (?=0 OR l.location=?)${ledgerProduct}
+    GROUP BY l.product,date ORDER BY date`, start, end, location, location, ...productArgs));
   const openings = group(all(db, `SELECT l.product,SUM(l.delta) AS total FROM operations o JOIN ledger l ON l.operation=o.id
-    WHERE o.at<? AND (?=0 OR l.location=?) GROUP BY l.product`, start, location, location));
-  const stocks = group(all(db, 'SELECT product,SUM(balance) AS total FROM stock WHERE (?=0 OR location=?) GROUP BY product', location, location));
+    WHERE o.at<? AND (?=0 OR l.location=?)${ledgerProduct} GROUP BY l.product`, start, location, location, ...productArgs));
+  const stocks = group(all(db, 'SELECT product,SUM(balance) AS total FROM stock WHERE (?=0 OR location=?)'+stockProduct+' GROUP BY product',
+    location, location, ...productArgs));
   const incoming = group(all(db, `SELECT l.product,o.due,SUM(l.quantity-l.received) AS quantity
-    FROM orders o JOIN order_lines l ON l.order_id=o.id WHERE o.closed=0 AND l.received<l.quantity AND (?=0 OR o.location=?)
-    GROUP BY l.product,o.due`, location, location));
+    FROM orders o JOIN order_lines l ON l.order_id=o.id WHERE o.closed=0 AND l.received<l.quantity AND (?=0 OR o.location=?)${ledgerProduct}
+    GROUP BY l.product,o.due`, location, location, ...productArgs));
 
-  const results = all(db, productsQuery).map(product => {
+  const products = productId === null ? all(db,productsQuery) : all(db,productsQuery+' WHERE p.id=?',productId);
+  const results = products.map(product => {
     const activity = new Map(changes(product.id).map(item => [item.date, item]));
     const first = product.created.slice(0, 10);
     const stock = stocks(product.id)[0]?.total ?? 0;
     const orders = incoming(product.id);
-    if (location && !stocks(product.id).length && !orders.length) return null;
+    if (productId === null && location && !stocks(product.id).length && !orders.length) return null;
     let dailyBalance = openings(product.id)[0]?.total ?? 0;
     const samples = [];
     const balances = [];
@@ -92,7 +97,7 @@ export function analyze(db, location = 0, date = new Date()) {
     const risk = (average > 0 && stock < average * product.lead) || (stock === 0 && reorder > 0);
     return {
       sku: product.sku, name: product.name, unit: product.unit_name, supplier: product.supplier_name,
-      lead: product.lead, leadEstimated: !product.supplier, supplierId: product.supplier, id: product.id, stock, pending, timely, overdue, days, demand,
+      lead: product.lead, leadEstimated: !product.supplier, supplierId: product.supplier, id: product.id, stock, minimum:product.minimum, pending, timely, overdue, days, demand,
       average, averageStock, turnover: averageStock > 0 ? demand / averageStock : null,
       usageValue: demand / 1000 * (product.cost / 100), stockValue: stock / 1000 * (product.cost / 100),
       safety, reorder, target, suggestion, low, risk, stagnant: days === 90 && demand === 0 && stock > 0,

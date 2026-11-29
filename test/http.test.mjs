@@ -54,6 +54,22 @@ test('HTTP journey, roles, request validation, CSV and verified recovery',async 
   assert.equal(products.data.length,2);
   assert.equal(products.next,products.data[1].id);
   assert.equal((await get('/api/v1/products?limit=NaN')).status,422);
+  const planPath = '/planificacion?product=3&location=1&lead=14&demand=250';
+  const orderCount = ()=>one(db,'SELECT COUNT(*) AS size FROM orders').size;
+  const openingOrders = orderCount();
+  assert.match(await (await get('/planificacion')).text(),/Selecciona un producto/);
+  assert.match(await (await get(planPath,'')).text(),/Inicia sesión/);
+  const planHtml = await (await get(planPath)).text();
+  assert.match(planHtml,/Comparación histórica/);
+  assert.match(planHtml,/Saldo proyectado sin compra nueva/);
+  const proposed = planHtml.match(/href="([^"]+)">Revisar propuesta de compra/);
+  assert(proposed,'El escenario de alta demanda debe ofrecer una propuesta.');
+  const proposal = proposed[1].replaceAll('&amp;','&');
+  const proposalPage = await (await get(proposal)).text();
+  assert.match(proposalPage,/Nueva orden de compra/);
+  assert.match(proposalPage,/name="due" value="\d{4}-\d{2}-\d{2}"/);
+  assert.match(await (await get(planPath+'&capacity=-9')).text(),/role="alert"/);
+  assert.equal(orderCount(),openingOrders);
 
   const order = await post('/order',[
     ...Object.entries(await form('/compras?nueva=1','order')),
@@ -139,6 +155,9 @@ test('HTTP journey, roles, request validation, CSV and verified recovery',async 
   const reader = cookieOf(await post('/login',{name:'Consulta',password:testPassphrase},{cookie:''}));
   assert.equal((await get('/admin',reader)).status,403);
   assert.equal((await get('/api/v1/stock',reader)).status,200);
+  const readerPlan = await (await get(planPath,reader)).text();
+  assert.match(readerPlan,/Comparación histórica/);
+  assert.doesNotMatch(readerPlan,/Revisar propuesta de compra/);
   const readerHtml = await (await get('/movimientos',reader)).text();
   assert(!readerHtml.includes('action="/move"'));
   assert.equal((await post('/move',{csrf:field(readerHtml,'csrf'),request:'test'},{cookie:reader})).status,403);

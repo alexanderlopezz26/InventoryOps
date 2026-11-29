@@ -1,14 +1,17 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 
 const executable = process.argv[2];
 if (!executable) throw new Error('Indica la ruta al ejecutable de un navegador Chromium existente.');
+const evidence = process.argv[3];
+if (evidence) await mkdir(evidence,{recursive:true});
 const work = await mkdtemp(join(tmpdir(),'inventoryops-browser-'));
 const children = [];
 let socket;
@@ -92,6 +95,12 @@ try {
     await command('Input.dispatchKeyEvent',{...params,type:'keyDown',...(key === 'Enter' ? { text:'\r',unmodifiedText:'\r' } : {})});
     await command('Input.dispatchKeyEvent',{...params,type:'keyUp'});
   };
+  const capture = async name => {
+    if (!evidence) return;
+    await value('document.activeElement?.blur(); window.scrollTo(0,0); true');
+    const { data } = await command('Page.captureScreenshot',{format:'png'});
+    await writeFile(join(evidence,name),Buffer.from(data,'base64'));
+  };
   await viewport(1280,850);
   await navigate('/');
   await heading('Configura tu espacio');
@@ -103,6 +112,7 @@ try {
   await keys('Enter','Enter',13);
   await heading('Alertas de inventario');
   await fitViewport();
+  await capture('01-resumen.png');
 
   await navigate('/movimientos');
   await heading('Registrar movimiento');
@@ -138,12 +148,51 @@ try {
   await keys('Enter','Enter',13);
   await heading('Operación guardada.');
 
+  await viewport(1280,1050);
+  await navigate('/planificacion?product=3&location=1');
+  await heading('Comparación histórica');
+  await value(`document.querySelector('input[name=lead]').value='14';
+    document.querySelector('input[name=demand]').value='250';
+    document.querySelector('input[name=capacity]').focus(); true`);
+  await keys('Tab','Tab',9);
+  assert.equal(await value('document.activeElement.textContent'),'Simular escenario');
+  await keys('Enter','Enter',13);
+  await waitFor('new URLSearchParams(location.search).get("demand") === "250" && document.body?.innerText.includes("Comparación histórica")');
+  await heading('Revisar propuesta de compra');
+  await capture('02-escenario.png');
+  if (evidence) {
+    await value('document.querySelector(".projection-chart").closest("section").scrollIntoView(); true');
+    const { data } = await command('Page.captureScreenshot',{format:'png'});
+    await writeFile(join(evidence,'03-proyeccion.png'),Buffer.from(data,'base64'));
+  }
+  await value(`document.querySelector('a[href*="entrega="]').focus(); true`);
+  await keys('Enter','Enter',13);
+  await heading('Nueva orden de compra');
+  assert(await value('document.querySelector("input[name=due]").value.length === 10'));
+  await capture('04-propuesta.png');
+  await navigate('/planificacion?product=3&location=1&capacity=-2');
+  await heading('Capacidad de este producto requiere');
+  await capture('05-validacion.png');
+
   await viewport(390,844);
   await navigate('/analisis');
   await heading('Reabastecimiento y rotación');
   await fitViewport();
   assert.equal(await value('document.querySelector(".table-wrap").tabIndex'),0);
-  console.log('Chromium: configuración, entrada con teclado, persistencia, trazabilidad, CSV, panel 1280×850 y análisis 390×844.');
+  await navigate('/planificacion?product=3&location=1&lead=14&demand=250');
+  await heading('Saldo proyectado sin compra nueva');
+  await fitViewport();
+  if (evidence) {
+    await viewport(1280,850);
+    await command('Page.navigate',{url:pathToFileURL(resolve('docs/arquitectura.html')).href});
+    await heading('Arquitectura de InventoryOps');
+    assert.equal(await value('location.protocol'),'file:');
+    await value(`document.querySelector('a[href="#mapa"].primary').focus(); true`);
+    await keys('Enter','Enter',13);
+    await waitFor('location.hash === "#mapa"');
+    await capture('06-arquitectura.png');
+  }
+  console.log('Chromium: alta, movimientos, CSV, planificación por teclado, propuesta revisable, error de capacidad y diseño a 1280/390 px.');
 } finally {
   socket?.close();
   await Promise.all(children.map(async child=>{

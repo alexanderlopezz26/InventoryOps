@@ -1,0 +1,1296 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>InventoryOps · Atlas de arquitectura</title>
+  <style>
+    :root { color-scheme: light; --ink:#17283a; --muted:#485e73; --nav:#111f32; --paper:#f5f7fb; --white:#fff; --line:#d9e2ee; --blue:#1648a8; --blue-light:#eaf1ff; --green:#125e50; --green-light:#e8f6f1; --gold:#78460c; --gold-light:#fff1db; font:16px/1.6 system-ui,sans-serif }
+    *, *::before, *::after { box-sizing:border-box }
+    html { scroll-padding-top:1rem }
+    body { margin:0; color:var(--ink); background:var(--paper) }
+    a { color:var(--blue); text-underline-offset:.2em }
+    a:hover { text-decoration-thickness:2px }
+    :focus-visible { outline:3px solid #1762da; outline-offset:4px }
+    :target { scroll-margin-block:1rem }
+    h1,h2,h3,p { margin-top:0 }
+    h1,h2,h3 { line-height:1.16; letter-spacing:-.03em }
+    h1 { max-width:15ch; margin-bottom:.9rem; font-size:clamp(2.6rem,6.5vw,5.1rem) }
+    h2 { font-size:clamp(1.8rem,3vw,2.6rem); margin-bottom:.6rem }
+    h3 { font-size:1.2rem; margin-bottom:.5rem }
+    p { margin-bottom:.8rem }
+    ul,ol { padding-left:1.35rem }
+    li+li { margin-top:.4rem }
+    code,pre { font-family:Consolas, ui-monospace, monospace; font-size:.9em }
+    code { overflow-wrap:anywhere }
+    strong { font-weight:720 }
+    .skip { position:fixed; left:1rem; top:1rem; z-index:4; background:var(--white); padding:.6rem; transform:translateY(-250%) }
+    .skip:focus { transform:none }
+    .layout { display:grid; grid-template-columns:15rem minmax(0,1fr); min-height:100vh }
+    aside { position:sticky; top:0; align-self:start; min-height:100vh; max-height:100vh; overflow:auto; background:var(--nav); color:#ecf3fc; padding:1.6rem 1.15rem }
+    aside a { color:inherit }
+    .brand { display:flex; gap:.7rem; align-items:center; text-decoration:none; margin-bottom:1.5rem; font-size:1.12rem; font-weight:720 }
+    .mark { display:grid; place-items:center; width:2.25rem; height:2.25rem; border-radius:.65rem; background:#3165d8; flex:none }
+    nav { display:grid; gap:.15rem }
+    nav a { padding:.42rem .65rem; border-radius:.35rem; text-decoration:none }
+    nav a:hover, nav a:focus-visible { background:#253c5d }
+    nav .sub { padding-left:1.15rem; color:#c5d8ee; font-size:.9rem }
+    main { min-width:0; width:100%; max-width:86rem; margin:0 auto; padding:clamp(1rem,4vw,4rem) }
+    main > section { margin-top:3rem }
+    .hero { background:#e9f0ff; border:1px solid #cad9f4; border-radius:1.1rem; padding:clamp(1.4rem,5vw,3.9rem) }
+    .hero p { max-width:63ch; color:#2e4868; font-size:1.05rem }
+    .meta { display:flex; flex-wrap:wrap; gap:.48rem; margin-bottom:.85rem; color:#294a77; font-size:.86rem; font-weight:680 }
+    .meta span { background:#f8fbff; padding:.18rem .6rem; border-radius:.3rem }
+    .actions,.refs { display:flex; align-items:center; flex-wrap:wrap; gap:.5rem .8rem; margin:.9rem 0 0 }
+    .action { display:inline-block; padding:.5rem .8rem; border-radius:.42rem; border:1px solid #b2c6ed; background:#f9fbff; font-weight:650; text-decoration:none }
+    .action.primary { background:var(--blue); border-color:var(--blue); color:white }
+    .lead { color:var(--muted); max-width:75ch }
+    .chain ol { list-style:none; margin:1rem 0; padding:0; display:grid; gap:1.3rem; grid-template-columns:repeat(4,minmax(0,1fr)) }
+    .chain li { position:relative; margin:0; min-width:0 }
+    .chain li:not(:last-child)::after { content:"→"; position:absolute; right:-1.14rem; top:1.1rem; color:var(--blue); font-weight:700 }
+    .node { height:100%; display:block; border:1px solid #bcccdf; border-radius:.6rem; padding:.78rem; background:var(--white); color:var(--ink); text-decoration:none }
+    .node:hover { border-color:var(--blue); text-decoration:underline }
+    .node strong,.node small { display:block }
+    .node small { color:var(--muted); line-height:1.4; margin-top:.2rem }
+    .grid,.flows { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.82rem }
+    .card,details { min-width:0; padding:.95rem 1rem; background:var(--white); border:1px solid var(--line); border-radius:.65rem }
+    .card p:last-child { margin-bottom:0 }
+    .card small { color:var(--muted) }
+    .flows .card { border-top:3px solid #6689d5 }
+    .flows .card:target,.source:target { border-color:var(--blue); box-shadow:0 0 0 3px #c0d5ff }
+    .step-list { margin:.7rem 0 }
+    .signal { display:inline-block; margin-bottom:.65rem; color:var(--green); background:var(--green-light); border-radius:.3rem; padding:.17rem .45rem; font-weight:670; font-size:.81rem }
+    .signal.read { color:var(--blue); background:var(--blue-light) }
+    .signal.ops { color:var(--gold); background:var(--gold-light) }
+    .refs a { font-size:.87rem; font-weight:650 }
+    details { margin-top:.7rem }
+    summary { cursor:pointer; font-weight:680; color:var(--blue) }
+    details[open] > summary { margin-bottom:.48rem }
+    .table { max-width:100%; overflow:auto; border:1px solid var(--line); border-radius:.6rem }
+    table { width:100%; min-width:37rem; border-collapse:collapse; background:var(--white); text-align:left }
+    th,td { padding:.65rem .8rem; border-bottom:1px solid var(--line); vertical-align:top }
+    thead { background:#e9effa }
+    tbody tr:last-child > * { border-bottom:0 }
+    .sources { display:grid; gap:.65rem }
+    .source { min-width:0; background:var(--white); border:1px solid var(--line); border-radius:.6rem; padding:.7rem .85rem }
+    .source h3 { font-size:1.04rem; margin-bottom:.2rem }
+    .source p { color:var(--muted); font-size:.87rem; margin-bottom:.35rem }
+    .source details { margin-top:.3rem; padding:.45rem .5rem; border:0; background:#ecf2fa }
+    pre { max-width:100%; overflow:auto; border-radius:.4rem; padding:.7rem; margin:.5rem 0; background:#17283d; color:#edf3ff }
+    pre code { overflow-wrap:normal }
+    .line-no { color:#a6bdd8; user-select:none }
+    .callout { padding:.7rem .9rem; border-left:4px solid #4b75ca; background:#eaf1ff; margin-top:.85rem }
+    .plan-diagram { display:block; width:100%; height:auto; margin:.55rem 0 1rem; color:var(--ink) }
+    .plan-diagram text { font:600 16px system-ui,sans-serif; fill:currentColor }
+    .plan-diagram a:hover rect,.plan-diagram a:focus-visible rect { stroke:#1648a8; stroke-width:3 }
+    footer { padding-top:2rem; color:var(--muted) }
+    @media (max-width:1050px) { .layout { grid-template-columns:12rem minmax(0,1fr) } }
+    @media (max-width:850px) {
+      .layout { grid-template-columns:minmax(0,1fr) }
+      aside { position:static; min-height:0; max-height:none; padding:.85rem 1rem }
+      .brand { margin-bottom:.5rem }
+      nav { display:flex; flex-wrap:wrap; gap:.1rem }
+      nav .sub { padding-left:.65rem }
+    }
+    @media (max-width:580px) {
+      .grid,.flows,.chain ol { grid-template-columns:minmax(0,1fr) }
+      .chain li:not(:last-child)::after { content:"↓"; top:auto; right:50%; bottom:-1.25rem }
+    }
+    @media print { aside,.skip,.actions { display:none } .layout { display:block } main { padding:0 } .card { break-inside:avoid } }
+  </style>
+</head>
+<body>
+  <a class="skip" href="#contenido">Saltar al contenido</a>
+  <div class="layout">
+    <aside>
+      <a class="brand" href="#inicio"><span class="mark" aria-hidden="true">IO</span>InventoryOps</a>
+      <nav aria-label="Índice de arquitectura">
+        <a href="#mapa">Mapa del sistema</a>
+        <a href="#flujos">Recorridos</a>
+        <a class="sub" href="#movimientos">Movimientos</a>
+        <a class="sub" href="#compras">Compras</a>
+        <a class="sub" href="#recepciones">Recepciones</a>
+        <a class="sub" href="#conciliacion">Conciliación</a>
+        <a class="sub" href="#reabastecimiento">Reabastecimiento</a>
+        <a class="sub" href="#planificacion">Planificación</a>
+        <a class="sub" href="#respaldos">Respaldos</a>
+        <a href="#modelo">Modelo de datos</a>
+        <a href="#seguridad">Seguridad</a>
+        <a href="#cambios">Dónde modificar</a>
+        <a href="#evidencia">Evidencia</a>
+        <a href="#fuentes">Fuentes</a>
+      </nav>
+    </aside>
+
+    <main id="contenido">
+      <header class="hero" id="inicio">
+        <div class="meta"><span>v1.2.0</span><span>Fuentes verificadas por SHA-256</span><span>Node.js 24 · SQLite</span></div>
+        <h1>Arquitectura de InventoryOps</h1>
+        <p>Una orden registra un compromiso. Una recepción cambia existencias. El libro de movimientos conecta ambos hechos con la conciliación, la trazabilidad y la propuesta de reabastecimiento.</p>
+        <div class="actions">
+          <a class="action primary" href="#mapa">Explorar el mapa</a>
+          <a class="action" href="#recepciones">Seguir una recepción</a>
+        </div>
+      </header>
+
+      <section id="mapa">
+        <h2>Mapa del sistema</h2>
+        <p class="lead">Un proceso Node genera HTML, recibe formularios y usa SQLite en el mismo equipo. Las flechas siguen el camino típico de una escritura. Selecciona un bloque para ver la fuente.</p>
+        <div class="chain" aria-label="Ruta de escritura desde el navegador hasta SQLite">
+          <ol>
+            <li><a class="node" href="#src-form"><strong>Navegador</strong><small>HTML del servidor. Formularios nativos y apoyo de JavaScript.</small></a></li>
+            <li><a class="node" href="#src-post-route"><strong>Servidor HTTP</strong><small>Recibe, autentica y valida el envío. Devuelve HTML, CSV o JSON.</small></a></li>
+            <li><a class="node" href="#src-mutate"><strong>Dominio</strong><small>Aplica permisos, idempotencia, reglas y transacciones.</small></a></li>
+            <li><a class="node" href="#src-ledger"><strong>SQLite</strong><small>Persiste catálogos, pedidos, movimientos, auditoría y sesiones.</small></a></li>
+          </ol>
+        </div>
+        <div class="grid">
+          <article class="card"><h3>Lectura y reportes</h3><p><code>app.mjs</code> llama a <code>views.mjs</code> para HTML y usa <code>reports.mjs</code> para exportar. Vistas y reportes consultan el dominio mediante sus funciones de acceso SQL. La API autenticada expone lecturas paginadas de productos, existencias y movimientos.</p><div class="refs"><a href="#src-get">Rutas GET</a><a href="#src-api">API JSON</a><a href="#src-history">Historial</a></div></article>
+          <article class="card"><h3>CLI y archivos</h3><p><code>app.mjs</code> decide entre arrancar HTTP y ejecutar un comando. <code>backup.mjs</code> usa la copia en línea de <code>node:sqlite</code> y SHA-256. <code>INVENTORY_DB</code> selecciona el archivo activo y <code>INVENTORY_PORT</code> el puerto local.</p><div class="refs"><a href="#src-main">Punto de entrada</a><a href="#src-start">Arranque</a><a href="#src-backup">Crear respaldo</a></div></article>
+        </div>
+        <details><summary>Dependencias por archivo</summary>
+          <p><code>app.mjs</code> importa <code>inventory</code>, <code>reports</code>, <code>views</code>, <code>backup</code> y <code>demo</code>. <code>views</code> usa <code>reports</code> e <code>inventory</code>. <code>reports</code>, <code>backup</code> y <code>demo</code> reutilizan funciones de <code>inventory</code>. <code>inventory</code> crea el esquema desde <code>schema.sql</code> cuando la versión es 0. <code>demo</code> genera registros sintéticos al configurar el espacio si se elige esa opción.</p>
+          <p>Node aporta HTTP, criptografía, SQLite y archivos. El navegador carga CSS y JavaScript locales. El manifiesto no declara paquetes npm.</p>
+          <div class="refs"><a href="#src-imports">Módulos del servidor</a><a href="#src-manifest">Manifiesto</a><a href="#src-db">Apertura SQLite</a><a href="#src-client">Ayudas del navegador</a><a href="#src-seed">Configuración de demo</a></div>
+        </details>
+      </section>
+
+      <section id="flujos">
+        <h2>Recorridos de negocio</h2>
+        <p class="lead">En los diagramas, la acción de pantalla conduce al punto de entrada y al almacenamiento. Los ejemplos de cantidades son didácticos, salvo donde se identifica una prueba.</p>
+        <div class="flows">
+          <article class="card" id="movimientos" tabindex="-1">
+            <span class="signal">Escritura · libro</span>
+            <h3>Registrar un movimiento</h3>
+            <ol class="step-list">
+              <li><strong>Pantalla.</strong> <code>GET /movimientos</code> construye el formulario. <code>POST /move</code> recibe tipo, ID de producto, ubicación, cantidad y referencia.</li>
+              <li><strong>Dominio.</strong> <code>mutate()</code> verifica el rol y abre una transacción. El identificador de solicitud y la huella detectan reintentos. <code>move()</code> resuelve producto y ubicación, y decide el signo.</li>
+              <li><strong>Libro.</strong> <code>post()</code> toma el último saldo, calcula el nuevo y anexa un asiento. Una transferencia registra salida y entrada bajo la misma operación. Si un saldo sería negativo, se revierte todo.</li>
+            </ol>
+            <details><summary>Ejemplo · transferir 4 de A a B</summary><p>A pasa de 10 a 6, B de 2 a 6. Los asientos son −4 y +4. Comparten <code>operation</code> y el total global sigue en 12. Las cantidades de SQLite se expresan en milésimas.</p></details>
+            <div class="refs"><a href="#src-move-ui">Pantalla</a><a href="#src-move">move()</a><a href="#src-post">post()</a><a href="#src-tx">Transacción</a><a href="#src-test-transfer">Prueba</a></div>
+          </article>
+
+          <article class="card" id="compras" tabindex="-1">
+            <span class="signal">Escritura · compromiso</span>
+            <h3>Crear o cerrar una compra</h3>
+            <ol class="step-list">
+              <li><strong>Pantalla.</strong> <code>/compras</code> envía <code>POST /order</code> con proveedor, destino y renglones con producto y cantidad.</li>
+              <li><strong>Dominio.</strong> <code>purchase()</code> valida referencias, de 1 a 100 renglones y un renglón por producto. Sin fecha explícita, usa el día UTC actual más el plazo del proveedor.</li>
+              <li><strong>Persistencia.</strong> Escribe cabecera en <code>orders</code> y cantidades solicitadas en <code>order_lines</code>. El stock se mantiene hasta la recepción. <code>POST /close</code> marca la orden cerrada y deja sus recepciones previas registradas.</li>
+            </ol>
+            <details><summary>Cómo se muestran los estados</summary><p>La vista muestra «Cerrada» si <code>closed=1</code>; de lo contrario muestra «Pendiente» si existe un renglón sin completar, o «Recibida» cuando todos se completaron.</p></details>
+            <div class="refs"><a href="#src-purchase-ui">Pantalla</a><a href="#src-purchase">purchase()</a><a href="#src-close">Cierre</a><a href="#src-order-lines">Renglones</a></div>
+          </article>
+
+          <article class="card" id="recepciones" tabindex="-1">
+            <span class="signal">Escritura · compra y libro</span>
+            <h3>Recibir una entrega parcial</h3>
+            <ol class="step-list">
+              <li><strong>Entrada.</strong> <code>POST /receive</code> envía renglón, cantidad y referencia. <code>mutate()</code> detecta solicitudes repetidas y referencias de entrega repetidas dentro del renglón.</li>
+              <li><strong>Cálculo.</strong> <code>receipt()</code> obtiene producto y ubicación desde la orden. Calcula el pendiente restando lo recibido de lo solicitado. Rechaza una orden cerrada o un envío por encima del pendiente.</li>
+              <li><strong>Confirmación.</strong> Anexa una entrada al libro enlazada con el renglón e incrementa <code>received</code> en la misma transacción. La respuesta vuelve al detalle de la orden.</li>
+            </ol>
+            <details><summary>Ejemplo · 30 pedidos, 12,345 recibidos</summary><p>La prueba de dominio registra 12,345 unidades como <code>12345</code> milésimas. Quedan 17,655 unidades pendientes. Reenviar la misma solicitud deja el saldo en 12,345. Una recepción de 18 excede el pendiente y se rechaza.</p></details>
+            <div class="refs"><a href="#src-receive">receipt()</a><a href="#src-delivery-ref">Referencia única</a><a href="#src-order-lines">Restricciones SQL</a><a href="#src-test-receive">Prueba</a></div>
+          </article>
+
+          <article class="card" id="conciliacion" tabindex="-1">
+            <span class="signal">Escritura · versión del saldo</span>
+            <h3>Conciliar un conteo físico</h3>
+            <ol class="step-list">
+              <li><strong>Lectura.</strong> <code>GET /conteos</code> muestra el saldo de producto y ubicación y pone el ID del último asiento en el campo <code>version</code>. Sin asientos, saldo y versión son cero.</li>
+              <li><strong>Confirmación.</strong> <code>POST /move</code> con <code>kind=count</code> compara esa versión con la actual dentro de la transacción. Si cambió, devuelve 409 y pide un nuevo conteo.</li>
+              <li><strong>Resultado.</strong> Registra la diferencia <code>conteo − saldo</code> junto con saldo previo y cantidad física. El conteo admite cero. Incluso una diferencia cero crea un nuevo asiento y avanza la versión.</li>
+            </ol>
+            <details><summary>Ejemplo · había 9 y se cuentan 7</summary><p>El asiento conserva <code>prior=9000</code>, <code>counted=7000</code>, <code>delta=-2000</code> y <code>balance=7000</code>. Se puede reconstruir la decisión desde el historial.</p></details>
+            <div class="refs"><a href="#src-count-ui">Formulario</a><a href="#src-balance">balance()</a><a href="#src-count">Conflicto y ajuste</a><a href="#src-test-count">Prueba</a></div>
+          </article>
+
+          <article class="card" id="reabastecimiento" tabindex="-1">
+            <span class="signal read">Lectura · cálculo</span>
+            <h3>Consultar análisis de reabastecimiento</h3>
+            <ol class="step-list">
+              <li><strong>Demanda.</strong> <code>analyze()</code> agrupa hasta 90 días UTC completos, desde el alta del producto, opcionalmente por ubicación. Solo <code>out</code> aporta demanda. El reorden usa los últimos 28 días disponibles.</li>
+              <li><strong>Umbrales.</strong> Con 28 días usa <code>ceil(1,645 × desviación muestral × √plazo)</code> para seguridad. Reorden toma el mayor entre el mínimo manual y la demanda media del plazo más seguridad. El objetivo añade 14 días de cobertura. Con historial corto se usa el mínimo manual.</li>
+              <li><strong>Compra sugerida.</strong> Posición es saldo más pendientes con fecha desde hoy hasta el fin del plazo. Si la posición es menor o igual al reorden, sugiere <code>max(0, objetivo − posición)</code>. Se usa el plazo del proveedor preferido o siete días.</li>
+            </ol>
+            <details><summary>Ejemplo verificado · la sugerencia es 35</summary><p>En la prueba hay saldo 5, pedidos a tiempo por 2 y pedidos vencidos por 18. La posición es 7, el reorden 14 y el objetivo 42. La sugerencia resulta 35. «Preparar orden» abre un formulario con datos precargados para revisar.</p></details>
+            <details><summary>Otros indicadores y límites</summary><p>ABC acumula valor de consumo en tramos de 80% y 95%. La rotación divide demanda entre saldo medio de cierre. Existe un supuesto de demanda estacionaria y plazo fijo. Una salida no registrada aporta cero a la serie; la demanda perdida por desabasto podría quedar fuera.</p></details>
+            <div class="refs"><a href="#src-analyze">Consultas de entrada</a><a href="#src-formula">Fórmulas</a><a href="#src-requisition">Preparar orden</a><a href="#src-test-plan">Prueba</a></div>
+          </article>
+
+          <article class="card" id="respaldos" tabindex="-1">
+            <span class="signal ops">CLI · archivos</span>
+            <h3>Crear, verificar y restaurar un respaldo</h3>
+            <ol class="step-list">
+              <li><strong>Crear.</strong> <code>backup</code> toma una instantánea temporal mediante SQLite, la valida y guarda el archivo y su pareja <code>.sha256</code> en un destino nuevo.</li>
+              <li><strong>Verificar.</strong> <code>verify-backup</code> prueba la huella sobre una copia temporal. Revisa esquema, claves foráneas, saldo acumulado, cantidades recibidas y las dos partes de cada transferencia.</li>
+              <li><strong>Restaurar.</strong> <code>restore</code> reutiliza esa verificación, comprueba archivos auxiliares del destino, borra las sesiones en la copia y crea un archivo de recuperación nuevo.</li>
+            </ol>
+            <details><summary>Comandos desde la raíz</summary>
+              <pre><code>node --disable-warning=ExperimentalWarning app.mjs backup data/copia.sqlite
+node --disable-warning=ExperimentalWarning app.mjs verify-backup data/copia.sqlite
+node --disable-warning=ExperimentalWarning app.mjs restore data/copia.sqlite data/recuperado.sqlite</code></pre>
+              <p>El directorio de destino debe existir. Conserva la huella y la base juntas, bajo permisos del sistema operativo. SHA-256 verifica coincidencia con una huella de confianza; la autenticidad depende de su custodia.</p>
+            </details>
+            <div class="refs"><a href="#src-main">Entrada CLI</a><a href="#src-backup">makeBackup()</a><a href="#src-verify">Verificar copia</a><a href="#src-validation">Reglas comprobadas</a><a href="#src-restore">restore()</a><a href="#src-test-backup">Prueba</a></div>
+          </article>
+        </div>
+      </section>
+
+      <section id="planificacion">
+        <h2>Planificación y compra revisable</h2>
+        <p class="lead">El simulador es una lectura. El único camino de escritura sigue siendo enviar el formulario de compra con la sesión y el rol correspondientes.</p>
+        <svg class="plan-diagram" viewBox="0 0 760 128" role="group" aria-label="Dependencias de cálculo y confirmación de compras">
+          <path d="M160 75H198m161 0h42m161 0h39" fill="none" stroke="#6689d5" stroke-width="2"/>
+          <path d="m198 75-8-5v10zm203 0-8-5v10zm200 0-8-5v10z" fill="#6689d5"/>
+          <a href="#src-plan-load"><rect x="4" y="42" width="155" height="66" rx="9" fill="#eaf1ff" stroke="#a5badb"/><text x="81" y="81" text-anchor="middle">Demanda y pedidos</text></a>
+          <a href="#src-plan-forecast"><rect x="201" y="42" width="158" height="66" rx="9" fill="#eaf1ff" stroke="#a5badb"/><text x="280" y="81" text-anchor="middle">Cortes temporales</text></a>
+          <a href="#src-plan-project"><rect x="404" y="42" width="158" height="66" rx="9" fill="#e8f6f1" stroke="#9cbdb3"/><text x="483" y="81" text-anchor="middle">Proyección diaria</text></a>
+          <a href="#src-plan-ui"><rect x="604" y="42" width="152" height="66" rx="9" fill="#fff1db" stroke="#c7af83"/><text x="680" y="81" text-anchor="middle">Propuesta revisable</text></a>
+        </svg>
+        <div class="grid">
+          <article class="card"><h3>Comparación temporal</h3><p>La media de 28 días es el baseline. Croston-SBA estima por separado tamaño e intervalo de salidas. Cuando aplica, ambas alternativas se puntúan en los mismos orígenes, con el plazo como horizonte. Cada corte entrena con días anteriores y se compara con la demanda acumulada posterior.</p><div class="refs"><a href="#src-plan-forecast">Evaluación temporal</a><a href="#src-plan-sba">SBA</a><a href="#src-plan-test">Oráculo numérico</a></div></article>
+          <article class="card"><h3>Fechas y capacidad</h3><p>Los pedidos abiertos se aplican en su fecha. Las recepciones vencidas se excluyen del cálculo. El simulador identifica el primer faltante, limita la cantidad por espacio al recibir e identifica excesos posteriores como señales a revisar. Un enlace abre la orden con datos de la propuesta.</p><div class="refs"><a href="#src-plan-load">Lectura del ámbito</a><a href="#src-plan-project">Simulación y límite</a><a href="#src-purchase">Confirmación</a></div></article>
+        </div>
+      </section>
+
+      <section id="modelo">
+        <h2>Modelo de datos</h2>
+        <p class="lead">Una recepción conecta cuatro piezas del esquema 1. Los enlaces muestran las definiciones SQL y la tabla documenta sus cardinalidades.</p>
+        <div class="chain" aria-label="Relaciones SQL que recorre una recepción">
+          <ol>
+            <li><a class="node" href="#src-orders"><strong>Orden</strong><small><code>orders.location</code> fija el destino de entrega.</small></a></li>
+            <li><a class="node" href="#src-order-lines"><strong>Renglón</strong><small><code>order_lines.order_id</code> une la cantidad con la compra.</small></a></li>
+            <li><a class="node" href="#src-ledger"><strong>Asiento</strong><small><code>ledger.order_line</code> une la entrada con el renglón.</small></a></li>
+            <li><a class="node" href="#src-derived"><strong>Existencias</strong><small><code>stock</code> refleja el último asiento por producto y ubicación.</small></a></li>
+          </ol>
+        </div>
+        <div class="table" role="region" aria-label="Relaciones del modelo SQLite" tabindex="0">
+          <table>
+            <thead><tr><th scope="col">Relación</th><th scope="col">Cardinalidad</th><th scope="col">Uso</th></tr></thead>
+            <tbody>
+              <tr><th scope="row"><a href="#src-products">Categorías, unidades y proveedores → productos</a></th><td>1 a N por catálogo</td><td>Producto con categoría y unidad obligatorias. Su proveedor preferido es opcional. SKU y código de barras tienen reglas de unicidad.</td></tr>
+              <tr><th scope="row"><a href="#src-locations">Almacenes → ubicaciones</a></th><td>1 a N</td><td>El nombre de la ubicación es único dentro de su almacén.</td></tr>
+              <tr><th scope="row"><a href="#src-orders">Proveedores y ubicaciones → órdenes</a></th><td>1 a N por referencia</td><td>La cabecera indica de quién y dónde se espera la entrega.</td></tr>
+              <tr><th scope="row"><a href="#src-order-lines">Órdenes → renglones ← productos</a></th><td>1 a N por referencia</td><td>Un renglón por SKU en la orden. <code>received</code> está entre cero y <code>quantity</code>.</td></tr>
+              <tr><th scope="row"><a href="#src-operations">Usuarios → operaciones → asientos</a></th><td>1 a N en cada enlace</td><td>Operación con actor, fecha, acción, referencia y clave de solicitud única. Puede quedar sin asiento, como al crear una orden. El libro referencia SKU, ubicación y renglón opcional.</td></tr>
+              <tr><th scope="row"><a href="#src-users">Usuarios → sesiones</a></th><td>1 a N</td><td>Persistencia de roles, actividad y expiración. La sesión almacena una huella del token.</td></tr>
+              <tr><th scope="row"><a href="#src-derived">Vistas stock e history</a></th><td>Derivadas del libro</td><td><code>stock</code> toma el último ID por pareja. <code>history</code> enlaza acciones, actores, producto, ubicación y orden.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="seguridad">
+        <h2>Límites y controles de seguridad</h2>
+        <div class="grid">
+          <article class="card"><h3>Acceso HTTP</h3><p>El servidor escucha en <code>127.0.0.1</code>. Comprueba Host y origen de POST, formato y tamaño del formulario. Los recursos de UI se limitan al mapa local de archivos. Las respuestas usan CSP y política de mismo origen.</p><div class="refs"><a href="#src-http-guards">Comprobaciones</a><a href="#src-headers">Cabeceras</a><a href="#src-start">Escucha local</a></div></article>
+          <article class="card"><h3>Identidad y autorización</h3><p>scrypt con sal deriva la contraseña. La cookie es <code>HttpOnly</code> y <code>SameSite=Strict</code>; la sesión dura doce horas. El servidor identifica una cuenta activa y usa un HMAC por sesión para CSRF. Admin gestiona catálogo y cuentas; admin y operador registran operaciones; consulta tiene lectura.</p><div class="refs"><a href="#src-credentials">scrypt</a><a href="#src-session">Sesión</a><a href="#src-post-route">CSRF</a><a href="#src-mutate">Roles</a></div></article>
+          <article class="card"><h3>Integridad del proceso</h3><p><code>BEGIN IMMEDIATE</code> serializa escrituras. Los valores SQL se pasan como parámetros. SQLite protege operaciones y asientos de actualizaciones y borrados mediante disparadores. El registro de aplicación conserva el actor y el resultado de las operaciones relevantes.</p><div class="refs"><a href="#src-tx">Transacción</a><a href="#src-immutable">Disparadores</a><a href="#src-write">Registro de la operación</a></div></article>
+          <article class="card"><h3>Datos que cruzan la interfaz</h3><p>Las vistas escapan texto. La exportación protege celdas de texto que podrían interpretarse como fórmulas. Una firma vincula el CSV y las referencias revisadas en la vista previa; al confirmar, el servidor recalcula su vinculación dentro de la transacción.</p><div class="refs"><a href="#src-escape">Escape HTML</a><a href="#src-csv">CSV</a><a href="#src-import-confirm">Confirmación</a></div></article>
+        </div>
+        <p class="callout">La confidencialidad de SQLite y de sus copias depende de los permisos del equipo. La base se almacena sin cifrado de aplicación. El límite de acceso previsto es una instalación local.</p>
+      </section>
+
+      <section id="cambios">
+        <h2>Dónde modificar</h2>
+        <div class="table" role="region" aria-label="Mapa de cambios y regresiones" tabindex="0"><table>
+          <thead><tr><th scope="col">Quiero cambiar</th><th scope="col">Primer punto a revisar</th><th scope="col">Regresión relevante</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Una pantalla o un formulario</th><td><a href="#src-form">views.mjs · formulario</a> y <a href="#src-fields">app.mjs · campos admitidos</a></td><td><a href="#src-test-http">Integración HTTP</a></td></tr>
+            <tr><th scope="row">Una regla de saldo o de recepción</th><td><a href="#src-move">inventory.mjs · move()</a> y <a href="#src-receive">receipt()</a></td><td><a href="#src-test-transfer">Transferencias</a>, <a href="#src-test-count">conteos</a> y <a href="#src-test-receive">recepciones</a></td></tr>
+            <tr><th scope="row">Una fórmula de compra sugerida</th><td><a href="#src-formula">reports.mjs · cálculo de indicadores</a></td><td><a href="#src-test-plan">Resultado numérico del fixture</a></td></tr>
+            <tr><th scope="row">Un filtro o exportación del libro</th><td><a href="#src-history">reports.mjs · filtros y paginación</a></td><td><a href="#src-test-http">Alcance compartido y CSV por HTTP</a></td></tr>
+            <tr><th scope="row">Esquema y verificaciones de copia</th><td><a href="#src-db">inventory.mjs · user_version</a> y <a href="#src-validation">backup.mjs · validate()</a></td><td><a href="#src-test-backup">Verificación de respaldo</a></td></tr>
+          </tbody>
+        </table></div>
+      </section>
+
+      <section id="evidencia">
+        <h2>Evidencia y reproducción</h2>
+        <div class="grid">
+          <article class="card"><h3>Lectura estática</h3><p>Mapa, relaciones y fórmulas se derivan de los archivos fijados en <code>docs/fuentes.sha256.json</code>. El verificador contrasta versión, huellas, líneas y destinos de navegación.</p></article>
+          <article class="card"><h3>Comportamiento comprobable</h3><p>La suite usa HTTP en loopback y datos sintéticos para compras, reenvíos, conciliación, planificación y restauración. El runner de Edge ejercita la simulación por teclado, la revisión de una propuesta y el mapa abierto como archivo local.</p></article>
+        </div>
+        <details><summary>Repetir las comprobaciones</summary>
+          <p>Abre este HTML con el navegador; la visualización funciona desde el sistema de archivos. Para revisar la correspondencia con los archivos, ejecuta los comandos desde la raíz del repositorio o ZIP extraído.</p>
+          <pre><code>node docs/verificar-arquitectura.mjs
+node --disable-warning=ExperimentalWarning --test</code></pre>
+          <p>El segundo comando usa loopback y datos temporales. Si cambia una línea de referencia, revisa la explicación, actualiza las referencias y fija la nueva revisión antes de regenerar el apéndice con <code>--write</code>.</p>
+        </details>
+        <details><summary>Herramientas evaluadas</summary>
+          <p>Se usó DevelopAnything rc.4 en modo Explain &amp; Visualize, con lecturas dirigidas por <code>rg</code>, Git, Node y el navegador disponible. HTML nativo cumple navegación por teclado y apertura local. Se consideraron Mermaid, graphify y CodeTour por sus diagramas o navegación, y las opciones de visualización del host por su presentación. Para este grafo pequeño, esas opciones añadían un renderer, un índice, un editor obligatorio o un servicio sin mejorar el recorrido comprobable. No se admitieron descargas ni proveedores externos.</p>
+        </details>
+      </section>
+
+      <section id="fuentes">
+        <h2>Fuentes por archivo y función</h2>
+        <p class="lead">Cada referencia muestra archivo, línea y un fragmento verificable. Abre «Ver código» para leerlo aquí o abre el archivo original desde la misma copia local.</p>
+        <!-- fuentes:inicio -->
+        <div class="sources">
+          <article class="source" id="src-manifest" tabindex="-1">
+            <h3>Manifiesto y runtime</h3>
+            <p><code>package.json:1</code> · <a href="../package.json">Abrir archivo original</a></p>
+            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true">  1</span>  {
+<span class="line-no" aria-hidden="true">  2</span>    &quot;name&quot;: &quot;inventoryops&quot;,
+<span class="line-no" aria-hidden="true">  3</span>    &quot;version&quot;: &quot;1.2.0&quot;,
+<span class="line-no" aria-hidden="true">  4</span>    &quot;private&quot;: true,
+<span class="line-no" aria-hidden="true">  5</span>    &quot;type&quot;: &quot;module&quot;,
+<span class="line-no" aria-hidden="true">  6</span>    &quot;engines&quot;: { &quot;node&quot;: &quot;&gt;=24.22.3 &lt;25&quot; },
+<span class="line-no" aria-hidden="true">  7</span>    &quot;scripts&quot;: {
+<span class="line-no" aria-hidden="true">  8</span>      &quot;start&quot;: &quot;node --disable-warning=ExperimentalWarning app.mjs&quot;,
+<span class="line-no" aria-hidden="true">  9</span>      &quot;test&quot;: &quot;node --disable-warning=ExperimentalWarning --test&quot;
+<span class="line-no" aria-hidden="true"> 10</span>    }
+<span class="line-no" aria-hidden="true"> 11</span>  }</code></pre></details>
+          </article>
+          <article class="source" id="src-imports" tabindex="-1">
+            <h3>Dependencias del servidor</h3>
+            <p><code>app.mjs:1</code> · <a href="../app.mjs">Abrir archivo original</a></p>
+            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true">  1</span>  import { createServer } from &#39;node:http&#39;;
+<span class="line-no" aria-hidden="true">  2</span>  import { createHmac, timingSafeEqual } from &#39;node:crypto&#39;;
+<span class="line-no" aria-hidden="true">  3</span>  import { readFileSync } from &#39;node:fs&#39;;
+<span class="line-no" aria-hidden="true">  4</span>  import { resolve } from &#39;node:path&#39;;
+<span class="line-no" aria-hidden="true">  5</span>  import { pathToFileURL } from &#39;node:url&#39;;
+<span class="line-no" aria-hidden="true">  6</span>  import { all, one, run, open, transaction, mutate, credentials, checkPassword, key, digest, now, str, integer, InputError } from &#39;./inventory.mjs&#39;;
+<span class="line-no" aria-hidden="true">  7</span>  import { analyze, csv, historyRows, historyScope, importHeader, importProducts, stockCSV } from &#39;./reports.mjs&#39;;
+<span class="line-no" aria-hidden="true">  8</span>  import { seedDemo } from &#39;./demo.mjs&#39;;
+<span class="line-no" aria-hidden="true">  9</span>  import { login, page } from &#39;./views.mjs&#39;;
+<span class="line-no" aria-hidden="true"> 10</span>  import { makeBackup, restore, verifyBackup } from &#39;./backup.mjs&#39;;</code></pre></details>
+          </article>
+          <article class="source" id="src-main" tabindex="-1">
+            <h3>Punto de entrada de la CLI</h3>
+            <p><code>app.mjs:264</code> · <a href="../app.mjs">Abrir archivo original</a></p>
+            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true">264</span>  async function main() {
+<span class="line-no" aria-hidden="true">265</span>    const [command, ...args] = process.argv.slice(2);
+<span class="line-no" aria-hidden="true">266</span>    const usage = &#39;Uso: node app.mjs [backup &lt;archivo&gt; | verify-backup &lt;respaldo&gt; | restore &lt;respaldo&gt; &lt;archivo-nuevo&gt;]&#39;;
+<span class="line-no" aria-hidden="true">267</span>    const dbFile = resolve(process.env.INVENTORY_DB || &#39;data/inventory.sqlite&#39;);
+<span class="line-no" aria-hidden="true">268</span>    if (command === &#39;backup&#39; &amp;&amp; args.length === 1) {
+<span class="line-no" aria-hidden="true">269</span>      await makeBackup(dbFile,args[0]);
+<span class="line-no" aria-hidden="true">270</span>      console.log(&#39;Respaldo y huella creados.&#39;);
+<span class="line-no" aria-hidden="true">271</span>    } else if (command === &#39;verify-backup&#39; &amp;&amp; args.length === 1) {
+<span class="line-no" aria-hidden="true">272</span>      await verifyBackup(args[0]);
+<span class="line-no" aria-hidden="true">273</span>      console.log(&#39;Respaldo verificado. La huella y las comprobaciones de inventario coinciden.&#39;);
+<span class="line-no" aria-hidden="true">274</span>    } else if (command === &#39;restore&#39; &amp;&amp; args.length === 2) {
+<span class="line-no" aria-hidden="true">275</span>      await restore(args[0],args[1]);
+<span class="line-no" aria-hidden="true">276</span>      console.log(&#39;Recuperación verificada en el nuevo archivo.&#39;);</code></pre></details>
+          </article>
+          <article class="source" id="src-start" tabindex="-1">
+            <h3>Arranque en loopback</h3>
+            <p><code>app.mjs:277</code> · <a href="../app.mjs">Abrir archivo original</a></p>
+            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true">277</span>    } else if (command === undefined) {
+<span class="line-no" aria-hidden="true">278</span>      const port = integer(process.env.INVENTORY_PORT || &#39;4310&#39;,&#39;Puerto&#39;,1,65535);
+<span class="line-no" aria-hidden="true">279</span>      const db = open(dbFile);
+<span class="line-no" aria-hidden="true">280</span>      const service = server(db);
+<span class="line-no" aria-hidden="true">281</span>      service.on(&#39;error&#39;,error=&gt; {
+<span class="line-no" aria-hidden="true">282</span>        console.error(error.code === &#39;EADDRINUSE&#39; ? &#39;El puerto está ocupado. Configura INVENTORY_PORT.&#39; : &#39;No se pudo iniciar el servidor local.&#39;);
+<span class="line-no" aria-hidden="true">283</span>        db.close();
+<span class="line-no" aria-hidden="true">284</span>        process.exitCode = 1;
+<span class="line-no" aria-hidden="true">285</span>      });
+<span class="line-no" aria-hidden="true">286</span>      service.listen(port,&#39;127.0.0.1&#39;,()=&gt;console.log(`InventoryOps → http://127.0.0.1:${port}`));
+<span class="line-no" aria-hidden="true">287</span>    } else if (command === &#39;--help&#39; &amp;&amp; args.length === 0) console.log(usage);</code></pre></details>
+          </article>
+          <article class="source" id="src-fields" tabindex="-1">
+            <h3>Campos admitidos por operación</h3>
+            <p><code>app.mjs:17</code> · <a href="../app.mjs">Abrir archivo original</a></p>
+            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true"> 17</span>  const formFields = {
+<span class="line-no" aria-hidden="true"> 18</span>    master:&#39;kind id name warehouse lead&#39;, product:&#39;id sku name category unit supplier barcode cost minimum&#39;,
+<span class="line-no" aria-hidden="true"> 19</span>    move:&#39;kind product location destination quantity note version&#39;, order:&#39;supplier location due note lines&#39;,
+<span class="line-no" aria-hidden="true"> 20</span>    receive:&#39;line quantity note order&#39;, close:&#39;id note&#39;, import:&#39;csv confirm&#39;,
+<span class="line-no" aria-hidden="true"> 21</span>    user:&#39;name role password&#39;, &#39;user-status&#39;:&#39;id active&#39;, &#39;user-password&#39;:&#39;id password&#39;
+<span class="line-no" aria-hidden="true"> 22</span>  };</code></pre></details>
+          </article>
+          <article class="source" id="src-headers" tabindex="-1">
+            <h3>Cabeceras y límites generales</h3>
+            <p><code>app.mjs:27</code> · <a href="../app.mjs">Abrir archivo original</a></p>
+            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true"> 27</span>  const sessionTime = 12 * 60 * 60 * 1000;
+<span class="line-no" aria-hidden="true"> 28</span>  const bodyLimit = 600 * 1024;
+<span class="line-no" aria-hidden="true"> 29</span>  const browserHeaders = {
+<span class="line-no" aria-hidden="true"> 30</span>    &#39;Cache-Control&#39;:&#39;no-store&#39;, &#39;X-Content-Type-Options&#39;:&#39;nosniff&#39;, &#39;Referrer-Policy&#39;:&#39;same-origin&#39;,
+<span class="line-no" aria-hidden="true"> 31</span>    &#39;Content-Security-Policy&#39;:&quot;default-src &#39;none&#39;; style-src &#39;self&#39;; script-src &#39;self&#39;; connect-src &#39;self&#39;; form-action &#39;self&#39;; base-uri &#39;none&#39;; frame-ancestors &#39;none&#39;&quot;,
+<span class="line-no" aria-hidden="true"> 32</span>    &#39;Cross-Origin-Resource-Policy&#39;:&#39;same-origin&#39;, &#39;X-Frame-Options&#39;:&#39;DENY&#39;
+<span class="line-no" aria-hidden="true"> 33</span>  };</code></pre></details>
+          </article>
+          <article class="source" id="src-http-guards" tabindex="-1">
+            <h3>Host, origen y método HTTP</h3>
+            <p><code>app.mjs:137</code> · <a href="../app.mjs">Abrir archivo original</a></p>
+            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true">137</span>        const authority = &#39;127.0.0.1:&#39; + service.address().port;
+<span class="line-no" aria-hidden="true">138</span>        if (request.headers.host !== authority || !request.url.startsWith(&#39;/&#39;) || request.url.startsWith(&#39;//&#39;)) {
+<span class="line-no" aria-hidden="true">139</span>          throw new InputError(&#39;Usa la dirección local indicada al iniciar la aplicación.&#39;,400);
+<span class="line-no" aria-hidden="true">140</span>        }
+<span class="line-no" aria-hidden="true">141</span>        const origin = &#39;http://&#39; + authority;
+<span class="line-no" aria-hidden="true">142</span>        const url = new URL(request.url,origin);
+<span class="line-no" aria-hidden="true">143</span>        if (url.origin !== origin) throw new InputError(&#39;La dirección de la solicitud no es válida.&#39;,400);
+<span class="line-no" aria-hidden="true">144</span>        path = url.pathname;
+<span class="line-no" aria-hidden="true">145</span>        if (request.method !== &#39;GET&#39; &amp;&amp; request.method !== &#39;POST&#39;) throw new InputError(&#39;Método no permitido.&#39;,405);
+<span class="line-no" aria-hidden="true">146</span>        if (request.method === &#39;POST&#39; &amp;&amp; request.headers.origin !== origin) throw new InputError(&#39;Origen del formulario inválido.&#39;,403);
+<span class="line-no" aria-hidden="true">147</span>        if (request.method === &#39;POST&#39;) input = await payload(request);</code></pre></details>
+          </article>
+          <article class="source" id="src-session" tabindex="-1">
+            <h3>Cuenta activa y huella de sesión</h3>
+            <p><code>app.mjs:148</code> · <a href="../app.mjs">Abrir archivo original</a></p>
+            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true">148</span>        const token = request.headers.cookie?.match(/(?:^|;\s*)inventory_session=([a-f0-9]{48})(?:;|$)/)?.[1];
+<span class="line-no" aria-hidden="true">149</span>        if (token) {
+<span class="line-no" aria-hidden="true">150</span>          user = one(db,`SELECT u.id,u.name,u.role FROM sessions s JOIN users u ON u.id=s.user
+<span class="line-no" aria-hidden="true">151</span>            WHERE s.token=? AND s.expires&gt;? AND u.active=1`,digest(token),Date.now());
+<span class="line-no" aria-hidden="true">152</span>          if (user) csrf = createHmac(&#39;sha256&#39;,token).update(&#39;inventory-forms&#39;).digest(&#39;hex&#39;);
+<span class="line-no" aria-hidden="true">153</span>        }</code></pre></details>
+          </article>
+          <article class="source" id="src-post-route" tabindex="-1">
+            <h3>Validación CSRF y despacho de formularios</h3>
+            <p><code>app.mjs:196</code> · <a href="../app.mjs">Abrir archivo original</a></p>
+            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true">196</span>        if (!user || !safeEqual(input.csrf,csrf)) throw new InputError(&#39;La sesión del formulario venció. Recarga la página e inicia sesión si es necesario.&#39;,403);
+<span class="line-no" aria-hidden="true">197</span>        delete input.csrf;
+<span class="line-no" aria-hidden="true">198</span>        if (path === &#39;/logout&#39;) {
+<span class="line-no" aria-hidden="true">199</span>          run(db,&#39;DELETE FROM sessions WHERE token=?&#39;,digest(token));
+<span class="line-no" aria-hidden="true">200</span>          return redirect(response,&#39;/&#39;,cookie(&#39;&#39;,0));
+<span class="line-no" aria-hidden="true">201</span>        }
+<span class="line-no" aria-hidden="true">202</span>        action = path.slice(1);
+<span class="line-no" aria-hidden="true">203</span>        if (!Object.hasOwn(destination,action)) throw new InputError(&#39;Página no encontrada.&#39;,404);
+<span class="line-no" aria-hidden="true">204</span>        const permitted = new Set([&#39;request&#39;,...formFields[action].split(&#39; &#39;)]);
+<span class="line-no" aria-hidden="true">205</span>        input = Object.fromEntries(Object.entries(input).filter(([field])=&gt;permitted.has(field)));</code></pre></details>
+          </article>
+          <article class="source" id="src-get" tabindex="-1">
+            <h3>Despacho de lecturas</h3>
+            <p><code>app.mjs:154</code> · <a href="../app.mjs">Abrir archivo original</a></p>
+            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true">154</span>        if (request.method === &#39;GET&#39;) {
+<span class="line-no" aria-hidden="true">155</span>          if (Object.hasOwn(resources,path)) {
+<span class="line-no" aria-hidden="true">156</span>            const [type,asset] = resources[path];
+<span class="line-no" aria-hidden="true">157</span>            return send(response,200,asset,type);
+<span class="line-no" aria-hidden="true">158</span>          }
+<span class="line-no" aria-hidden="true">159</span>          if (!user) {
+<span class="line-no" aria-hidden="true">160</span>            if (path.startsWith(&#39;/api/&#39;)) throw new InputError(&#39;Se requiere una sesión.&#39;,401);
+<span class="line-no" aria-hidden="true">161</span>            return send(response,200,login(!one(db,&#39;SELECT 1 FROM users LIMIT 1&#39;)));
+<span class="line-no" aria-hidden="true">162</span>          }
+<span class="line-no" aria-hidden="true">163</span>          if (path.startsWith(&#39;/api/&#39;)) return send(response,200,api(db,path,url),&#39;application/json; charset=utf-8&#39;);
+<span class="line-no" aria-hidden="true">164</span>          if (path === &#39;/admin&#39; &amp;&amp; user.role !== &#39;admin&#39;) throw new InputError(&#39;Solo un administrador puede abrir esta página.&#39;,403);
+<span class="line-no" aria-hidden="true">165</span>          const exported = report(db,path,url);
+<span class="line-no" aria-hidden="true">166</span>          if (exported) return send(response,200,exported[1],&#39;text/csv; charset=utf-8&#39;,{&#39;Content-Disposition&#39;:`attachment; filename=&quot;${exported[0]}&quot;`});
+<span class="line-no" aria-hidden="true">167</span>          if (pages.has(path)) return send(response,200,page(db,user,url,csrf));
+<span class="line-no" aria-hidden="true">168</span>          throw new InputError(&#39;Página no encontrada.&#39;,404);</code></pre></details>
+          </article>
+          <article class="source" id="src-api" tabindex="-1">
+            <h3>API de lectura y paginación</h3>
+            <p><code>app.mjs:106</code> · <a href="../app.mjs">Abrir archivo original</a></p>
+            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true">106</span>  function api(db,path,url) {
+<span class="line-no" aria-hidden="true">107</span>    const limit = url.searchParams.has(&#39;limit&#39;) ? integer(url.searchParams.get(&#39;limit&#39;),&#39;Límite&#39;,1,200) : 100;
+<span class="line-no" aria-hidden="true">108</span>    const after = url.searchParams.has(&#39;after&#39;) ? integer(url.searchParams.get(&#39;after&#39;),&#39;Cursor&#39;,0,Number.MAX_SAFE_INTEGER) : 0;
+<span class="line-no" aria-hidden="true">109</span>    const queries = {
+<span class="line-no" aria-hidden="true">110</span>      &#39;/api/v1/products&#39;:&#39;SELECT id,sku,name,category,unit,supplier,barcode,cost,minimum FROM products WHERE id&gt;? ORDER BY id LIMIT ?&#39;,
+<span class="line-no" aria-hidden="true">111</span>      &#39;/api/v1/stock&#39;:`SELECT s.version AS id,s.product,s.location,s.balance,p.sku,u.name AS unit,w.name AS warehouse,l.name AS location_name
+<span class="line-no" aria-hidden="true">112</span>        FROM stock s JOIN products p ON p.id=s.product JOIN units u ON u.id=p.unit JOIN locations l ON l.id=s.location
+<span class="line-no" aria-hidden="true">113</span>        JOIN warehouses w ON w.id=l.warehouse WHERE s.version&gt;? ORDER BY s.version LIMIT ?`,
+<span class="line-no" aria-hidden="true">114</span>      &#39;/api/v1/movements&#39;:&#39;SELECT id,operation,at,action,sku,product,place,location,delta,balance,prior,counted,order_id FROM history WHERE id&gt;? ORDER BY id LIMIT ?&#39;
+<span class="line-no" aria-hidden="true">115</span>    };
+<span class="line-no" aria-hidden="true">116</span>    if (!Object.hasOwn(queries,path)) throw new InputError(&#39;Ruta no encontrada.&#39;,404);
+<span class="line-no" aria-hidden="true">117</span>    const results = all(db,queries[path],after,limit+1);
+<span class="line-no" aria-hidden="true">118</span>    const data = results.slice(0,limit);
+<span class="line-no" aria-hidden="true">119</span>    return JSON.stringify({ quantityScale:1000,costScale:100,next:results.length &gt; limit ? data.at(-1).id : null,data });</code></pre></details>
+          </article>
+          <article class="source" id="src-seed" tabindex="-1">
+            <h3>Configuración inicial y demo</h3>
+            <p><code>app.mjs:174</code> · <a href="../app.mjs">Abrir archivo original</a></p>
+            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true">174</span>          if (path === &#39;/setup&#39;) {
+<span class="line-no" aria-hidden="true">175</span>            const password = credentials(input.password);
+<span class="line-no" aria-hidden="true">176</span>            id = transaction(db,() =&gt; {
+<span class="line-no" aria-hidden="true">177</span>              if (one(db,&#39;SELECT 1 FROM users LIMIT 1&#39;)) throw new InputError(&#39;El espacio ya fue configurado. Inicia sesión.&#39;,409);
+<span class="line-no" aria-hidden="true">178</span>              const id = run(db,&quot;INSERT INTO users(name,password,role) VALUES(?,?,&#39;admin&#39;)&quot;,name,password).lastInsertRowid;
+<span class="line-no" aria-hidden="true">179</span>              run(db,&quot;INSERT INTO operations(request,actor,action,at,note,fingerprint) VALUES(?,?,&#39;setup&#39;,?,&#39;&#39;,&#39;&#39;)&quot;,key(),id,now());
+<span class="line-no" aria-hidden="true">180</span>              if (input.demo === &#39;1&#39;) seedDemo(db,{ id,role:&#39;admin&#39; });
+<span class="line-no" aria-hidden="true">181</span>              return id;
+<span class="line-no" aria-hidden="true">182</span>            });</code></pre></details>
+          </article>
+          <article class="source" id="src-form" tabindex="-1">
+            <h3>Formulario y campos de control</h3>
+            <p><code>views.mjs:190</code> · <a href="../views.mjs">Abrir archivo original</a></p>
+            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true">190</span>    const form = (action, content, submit, extra = &#39;&#39;) =&gt; `&lt;form method=&quot;post&quot; action=&quot;/${action}&quot; class=&quot;form-grid&quot; ${extra}&gt;
+<span class="line-no" aria-hidden="true">191</span>      ${hidden(&#39;csrf&#39;,csrf)}${hidden(&#39;request&#39;,draft(action).request ?? key())}${hidden(&#39;back&#39;,path)}${content}
+<span class="line-no" aria-hidden="true">192</span>      ${submit ? `&lt;div class=&quot;form-actions&quot;&gt;${button(submit)}&lt;/div&gt;` : &#39;&#39;}&lt;/form&gt;`;
+<span class="line-no" aria-hidden="true">193</span>    let content = &#39;&lt;p&gt;Selecciona una sección del menú.&lt;/p&gt;&#39;;</code></pre></details>
+          </article>
+          <article class="source" id="src-client" tabindex="-1">
+            <h3>Comportamiento del formulario en el navegador</h3>
+            <p><code>client.js:3</code> · <a href="../client.js">Abrir archivo original</a></p>
+            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true">  3</span>  for (const form of document.querySelectorAll(&#39;[data-movement]&#39;)) {
+<span class="line-no" aria-hidden="true">  4</span>    const destination = form.elements.destination;
+<span class="line-no" aria-hidden="true">  5</span>    const update = () =&gt; {
+<span class="line-no" aria-hidden="true">  6</span>      const transfer = form.elements.kind.value === &#39;transfer&#39;;
+<span class="line-no" aria-hidden="true">  7</span>      destination.closest(&#39;label&#39;).hidden = !transfer;
+<span class="line-no" aria-hidden="true">  8</span>      destination.required = transfer;
+<span class="line-no" aria-hidden="true">  9</span>      destination.disabled = !transfer;
+<span class="line-no" aria-hidden="true"> 10</span>    };
+<span class="line-no" aria-hidden="true"> 11</span>    form.elements.kind.addEventListener(&#39;change&#39;,update);
+<span class="line-no" aria-hidden="true"> 12</span>    update();
+<span class="line-no" aria-hidden="true"> 13</span>  }
+<span class="line-no" aria-hidden="true"> 14</span></code></pre></details>
+          </article>
+          <article class="source" id="src-move-ui" tabindex="-1">
+            <h3>Interfaz de movimientos</h3>
+            <p><code>views.mjs:241</code> · <a href="../views.mjs">Abrir archivo original</a></p>
+            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true">241</span>    if (path === &#39;/movimientos&#39;) {
+<span class="line-no" aria-hidden="true">242</span>      const input = draft(&#39;move&#39;);
+<span class="line-no" aria-hidden="true">243</span>      if (editor) content = panel(&#39;Registrar movimiento&#39;, form(&#39;move&#39;,
+<span class="line-no" aria-hidden="true">244</span>        select(&#39;Tipo de movimiento&#39;,&#39;kind&#39;,Object.entries(actionLabels).slice(0,7),input.kind ?? &#39;in&#39;) +
+<span class="line-no" aria-hidden="true">245</span>        select(&#39;Producto&#39;,&#39;product&#39;,productChoices(),input.product) + select(&#39;Ubicación&#39;,&#39;location&#39;,places(),input.location) +
+<span class="line-no" aria-hidden="true">246</span>        select(&#39;Destino de transferencia&#39;,&#39;destination&#39;,places(),input.destination,true) +
+<span class="line-no" aria-hidden="true">247</span>        field(&#39;Cantidad&#39;,&#39;quantity&#39;,input.quantity,qtyAttrs) + field(&#39;Motivo o referencia&#39;,&#39;note&#39;,input.note,&#39;required maxlength=&quot;240&quot;&#39;),
+<span class="line-no" aria-hidden="true">248</span>        &#39;Registrar movimiento&#39;,&#39;data-movement&#39;));
+<span class="line-no" aria-hidden="true">249</span>      else content = &#39;&#39;;</code></pre></details>
+          </article>
+          <article class="source" id="src-count-ui" tabindex="-1">
+            <h3>Interfaz de conciliación</h3>
+            <p><code>views.mjs:267</code> · <a href="../views.mjs">Abrir archivo original</a></p>
+            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true">267</span>    if (path === &#39;/conteos&#39;) {
+<span class="line-no" aria-hidden="true">268</span>      const input = draft(&#39;move&#39;);
+<span class="line-no" aria-hidden="true">269</span>      const product = Number(q.get(&#39;product&#39;) ?? input.product);
+<span class="line-no" aria-hidden="true">270</span>      const location = Number(q.get(&#39;location&#39;) ?? input.location);
+<span class="line-no" aria-hidden="true">271</span>      const selected = productChoices().find(([id])=&gt;id===product)?.[1];
+<span class="line-no" aria-hidden="true">272</span>      const place = places().find(([id])=&gt;id===location)?.[1];
+<span class="line-no" aria-hidden="true">273</span>      const stock = selected &amp;&amp; place ? balance(db,product,location) : null;
+<span class="line-no" aria-hidden="true">274</span>      content = (editor ? panel(&#39;Conciliar conteo físico&#39;,`&lt;form class=&quot;filters&quot;&gt;
+<span class="line-no" aria-hidden="true">275</span>        ${select(&#39;Producto&#39;,&#39;product&#39;,productChoices(),product)}${select(&#39;Ubicación&#39;,&#39;location&#39;,places(),location)}${button(&#39;Consultar saldo&#39;,&#39;secondary&#39;)}&lt;/form&gt;
+<span class="line-no" aria-hidden="true">276</span>        ${stock ? `&lt;p class=&quot;notice&quot;&gt;Saldo registrado para ${e(selected)} en ${e(place)}: &lt;strong&gt;${quantity(stock.balance)}&lt;/strong&gt;.&lt;/p&gt;` +
+<span class="line-no" aria-hidden="true">277</span>        form(&#39;move&#39;,hidden(&#39;kind&#39;,&#39;count&#39;)+hidden(&#39;product&#39;,product)+hidden(&#39;location&#39;,location)+hidden(&#39;version&#39;,stock.version)+
+<span class="line-no" aria-hidden="true">278</span>          field(&#39;Cantidad contada&#39;,&#39;quantity&#39;,options.status === 409 ? &#39;&#39; : input.quantity,qtyAttrs) + field(&#39;Motivo o referencia&#39;,&#39;note&#39;,input.note,&#39;required maxlength=&quot;240&quot;&#39;),</code></pre></details>
+          </article>
+          <article class="source" id="src-purchase-ui" tabindex="-1">
+            <h3>Interfaz de compras y estado</h3>
+            <p><code>views.mjs:283</code> · <a href="../views.mjs">Abrir archivo original</a></p>
+            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true">283</span>    if (path === &#39;/compras&#39;) {
+<span class="line-no" aria-hidden="true">284</span>      const selected = Number(q.get(&#39;orden&#39;) ?? options.order);
+<span class="line-no" aria-hidden="true">285</span>      const orders = all(db,`SELECT o.*,s.name AS supplier_name,p.place,
+<span class="line-no" aria-hidden="true">286</span>        EXISTS(SELECT 1 FROM order_lines l WHERE l.order_id=o.id AND l.received&lt;l.quantity) AS pending
+<span class="line-no" aria-hidden="true">287</span>        FROM orders o JOIN suppliers s ON s.id=o.supplier JOIN (${locationsQuery}) p ON p.id=o.location ORDER BY o.id DESC`);
+<span class="line-no" aria-hidden="true">288</span>      const state = row =&gt; row.closed ? label(&#39;Cerrada&#39;) : row.pending ? label(&#39;Pendiente&#39;,&#39;warn&#39;) : label(&#39;Recibida&#39;,&#39;good&#39;);
+<span class="line-no" aria-hidden="true">289</span>      const order = orders.find(row=&gt;row.id===selected);
+<span class="line-no" aria-hidden="true">290</span>      content = panel(&#39;Órdenes de compra&#39;,table([&#39;Orden&#39;,&#39;Proveedor&#39;,&#39;Destino&#39;,&#39;Fecha esperada&#39;,&#39;Estado&#39;],
+<span class="line-no" aria-hidden="true">291</span>        orders.filter(row =&gt; q.get(&#39;estado&#39;) !== &#39;pendiente&#39; || (!row.closed &amp;&amp; row.pending)).map(row =&gt; [
+<span class="line-no" aria-hidden="true">292</span>          link(&#39;/compras?orden=&#39;+row.id+&#39;#orden&#39;,&#39;OC-&#39;+row.id,&#39;text-link&#39;),e(row.supplier_name),e(row.place),e(row.due),state(row)
+<span class="line-no" aria-hidden="true">293</span>        ])), `&lt;div class=&quot;inline&quot;&gt;${q.get(&#39;estado&#39;) === &#39;pendiente&#39; ? link(&#39;/compras&#39;,&#39;Todas&#39;,&#39;text-link&#39;) : link(&#39;/compras?estado=pendiente&#39;,&#39;Pendientes&#39;,&#39;text-link&#39;)}</code></pre></details>
+          </article>
+          <article class="source" id="src-requisition" tabindex="-1">
+            <h3>Enlace para preparar una orden</h3>
+            <p><code>views.mjs:330</code> · <a href="../views.mjs">Abrir archivo original</a></p>
+            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true">330</span>      const requisition = row &amp;&amp; editor &amp;&amp; row.suggestion &gt; 0 ? link(&#39;/compras?&#39;+new URLSearchParams({
+<span class="line-no" aria-hidden="true">331</span>        nueva:&#39;1&#39;, producto:row.id, cantidad:displayQty(row.suggestion), proveedor:row.supplierId ?? &#39;&#39;, ubicacion:q.get(&#39;location&#39;) ?? &#39;&#39;
+<span class="line-no" aria-hidden="true">332</span>      })+&#39;#nueva&#39;,&#39;Preparar orden&#39;,&#39;primary&#39;) : &#39;&#39;;</code></pre></details>
+          </article>
+          <article class="source" id="src-escape" tabindex="-1">
+            <h3>Escape HTML de valores</h3>
+            <p><code>views.mjs:5</code> · <a href="../views.mjs">Abrir archivo original</a></p>
+            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true">  5</span>  const escapeMap = { &#39;&amp;&#39;: &#39;&amp;amp;&#39;, &#39;&lt;&#39;: &#39;&amp;lt;&#39;, &#39;&gt;&#39;: &#39;&amp;gt;&#39;, &#39;&quot;&#39;: &#39;&amp;quot;&#39;, &quot;&#39;&quot;: &#39;&amp;#39;&#39; };
+<span class="line-no" aria-hidden="true">  6</span>  const e = value =&gt; String(value ?? &#39;&#39;).replace(/[&amp;&lt;&gt;&quot;&#39;]/g, char =&gt; escapeMap[char]);</code></pre></details>
+          </article>
+          <article class="source" id="src-db" tabindex="-1">
+            <h3>Esquema, WAL y claves foráneas</h3>
+            <p><code>inventory.mjs:63</code> · <a href="../inventory.mjs">Abrir archivo original</a></p>
+            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true"> 63</span>  export function open(file) {
+<span class="line-no" aria-hidden="true"> 64</span>    if (file !== &#39;:memory:&#39;) mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
+<span class="line-no" aria-hidden="true"> 65</span>    const db = new DatabaseSync(file);
+<span class="line-no" aria-hidden="true"> 66</span>    db.exec(&#39;PRAGMA busy_timeout=5000; PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL&#39;);
+<span class="line-no" aria-hidden="true"> 67</span>    transaction(db, () =&gt; {
+<span class="line-no" aria-hidden="true"> 68</span>      const version = db.prepare(&#39;PRAGMA user_version&#39;).get().user_version;
+<span class="line-no" aria-hidden="true"> 69</span>      if (version === 0) {
+<span class="line-no" aria-hidden="true"> 70</span>        db.exec(readFileSync(new URL(&#39;./schema.sql&#39;, import.meta.url), &#39;utf8&#39;));
+<span class="line-no" aria-hidden="true"> 71</span>        db.exec(&#39;PRAGMA user_version=1&#39;);
+<span class="line-no" aria-hidden="true"> 72</span>      } else if (version !== 1) {
+<span class="line-no" aria-hidden="true"> 73</span>        throw new Error(&#39;Versión de base de datos incompatible.&#39;);
+<span class="line-no" aria-hidden="true"> 74</span>      }
+<span class="line-no" aria-hidden="true"> 75</span>    });
+<span class="line-no" aria-hidden="true"> 76</span>    return db;
+<span class="line-no" aria-hidden="true"> 77</span>  }</code></pre></details>
+          </article>
+          <article class="source" id="src-credentials" tabindex="-1">
+            <h3>Derivación y comparación con scrypt</h3>
+            <p><code>inventory.mjs:48</code> · <a href="../inventory.mjs">Abrir archivo original</a></p>
+            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true"> 48</span>  export function credentials(value) {
+<span class="line-no" aria-hidden="true"> 49</span>    if (typeof value !== &#39;string&#39; || value.length &lt; 14 || value.length &gt; 128) {
+<span class="line-no" aria-hidden="true"> 50</span>      throw new InputError(&#39;Usa una contraseña de 14 a 128 caracteres.&#39;);
+<span class="line-no" aria-hidden="true"> 51</span>    }
+<span class="line-no" aria-hidden="true"> 52</span>    const salt = key();
+<span class="line-no" aria-hidden="true"> 53</span>    return &#39;scrypt-v1:&#39; + salt + &#39;:&#39; + scryptSync(value, salt, 64, passwordOptions).toString(&#39;hex&#39;);
+<span class="line-no" aria-hidden="true"> 54</span>  }
+<span class="line-no" aria-hidden="true"> 55</span>
+<span class="line-no" aria-hidden="true"> 56</span>  export function checkPassword(value, encoded) {
+<span class="line-no" aria-hidden="true"> 57</span>    const match = encoded?.match(/^scrypt-v1:([a-f0-9]{48}):([a-f0-9]{128})$/);
+<span class="line-no" aria-hidden="true"> 58</span>    const [,salt,hash] = match ?? [null,&#39;0&#39;.repeat(48),&#39;0&#39;.repeat(128)];
+<span class="line-no" aria-hidden="true"> 59</span>    return typeof value === &#39;string&#39; &amp;&amp; value.length &lt;= 128 &amp;&amp;
+<span class="line-no" aria-hidden="true"> 60</span>      timingSafeEqual(scryptSync(value, salt, 64, passwordOptions), Buffer.from(hash, &#39;hex&#39;)) &amp;&amp; Boolean(match);
+<span class="line-no" aria-hidden="true"> 61</span>  }</code></pre></details>
+          </article>
+          <article class="source" id="src-tx" tabindex="-1">
+            <h3>Transacción y reversión</h3>
+            <p><code>inventory.mjs:83</code> · <a href="../inventory.mjs">Abrir archivo original</a></p>
+            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true"> 83</span>  export function transaction(db, work) {
+<span class="line-no" aria-hidden="true"> 84</span>    const nested = db.isTransaction;
+<span class="line-no" aria-hidden="true"> 85</span>    db.exec(nested ? &#39;SAVEPOINT inventory_operation&#39; : &#39;BEGIN IMMEDIATE&#39;);
+<span class="line-no" aria-hidden="true"> 86</span>    try {
+<span class="line-no" aria-hidden="true"> 87</span>      const result = work();
+<span class="line-no" aria-hidden="true"> 88</span>      db.exec(nested ? &#39;RELEASE inventory_operation&#39; : &#39;COMMIT&#39;);
+<span class="line-no" aria-hidden="true"> 89</span>      return result;
+<span class="line-no" aria-hidden="true"> 90</span>    } catch (error) {
+<span class="line-no" aria-hidden="true"> 91</span>      db.exec(nested ? &#39;ROLLBACK TO inventory_operation; RELEASE inventory_operation&#39; : &#39;ROLLBACK&#39;);
+<span class="line-no" aria-hidden="true"> 92</span>      throw error;
+<span class="line-no" aria-hidden="true"> 93</span>    }
+<span class="line-no" aria-hidden="true"> 94</span>  }</code></pre></details>
+          </article>
+          <article class="source" id="src-balance" tabindex="-1">
+            <h3>Último saldo e identificador de versión</h3>
+            <p><code>inventory.mjs:107</code> · <a href="../inventory.mjs">Abrir archivo original</a></p>
+            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true">107</span>  export function balance(db, product, location) {
+<span class="line-no" aria-hidden="true">108</span>    return one(db, &#39;SELECT balance,id AS version FROM ledger WHERE product=? AND location=? ORDER BY id DESC LIMIT 1&#39;, product, location)
+<span class="line-no" aria-hidden="true">109</span>      ?? { balance: 0, version: 0 };
+<span class="line-no" aria-hidden="true">110</span>  }</code></pre></details>
+          </article>
+          <article class="source" id="src-post" tabindex="-1">
+            <h3>Aplicar un delta y anexar al libro</h3>
+            <p><code>inventory.mjs:112</code> · <a href="../inventory.mjs">Abrir archivo original</a></p>
+            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true">112</span>  function post(db, operation, product, location, change, count = null, line = null) {
+<span class="line-no" aria-hidden="true">113</span>    const current = balance(db, product, location).balance;
+<span class="line-no" aria-hidden="true">114</span>    const next = current + change;
+<span class="line-no" aria-hidden="true">115</span>    if (next &lt; 0) throw new InputError(`Existencias insuficientes. Disponible: ${displayQty(current)}.`, 409);
+<span class="line-no" aria-hidden="true">116</span>    if (next &gt; 1000000000000) throw new InputError(&#39;El saldo supera el máximo admitido.&#39;);
+<span class="line-no" aria-hidden="true">117</span>    run(db, &#39;INSERT INTO ledger(operation,product,location,delta,balance,prior,counted,order_line) VALUES(?,?,?,?,?,?,?,?)&#39;,
+<span class="line-no" aria-hidden="true">118</span>      operation, product, location, change, next, count === null ? null : current, count, line);
+<span class="line-no" aria-hidden="true">119</span>  }</code></pre></details>
+          </article>
+          <article class="source" id="src-move" tabindex="-1">
+            <h3>Movimiento y transferencia</h3>
+            <p><code>inventory.mjs:170</code> · <a href="../inventory.mjs">Abrir archivo original</a></p>
+            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true">170</span>  function move(db, operation, input) {
+<span class="line-no" aria-hidden="true">171</span>    const product = reference(db, &#39;products&#39;, input.product, &#39;Producto&#39;);
+<span class="line-no" aria-hidden="true">172</span>    const location = reference(db, &#39;locations&#39;, input.location);
+<span class="line-no" aria-hidden="true">173</span>    const kind = input.kind;
+<span class="line-no" aria-hidden="true">174</span>    if (kind === &#39;count&#39;) {
+<span class="line-no" aria-hidden="true">175</span>      const expected = integer(input.version, &#39;Versión del saldo&#39;, 0, Number.MAX_SAFE_INTEGER);
+<span class="line-no" aria-hidden="true">176</span>      const current = balance(db, product, location);
+<span class="line-no" aria-hidden="true">177</span>      if (current.version !== expected) throw new InputError(&#39;El saldo cambió después de abrir el conteo. Consulta el nuevo saldo y vuelve a contar.&#39;, 409);
+<span class="line-no" aria-hidden="true">178</span>      const count = decimal(input.quantity, &#39;Conteo físico&#39;, 3, true);
+<span class="line-no" aria-hidden="true">179</span>      post(db, operation, product, location, count - current.balance, count);
+<span class="line-no" aria-hidden="true">180</span>      return product;
+<span class="line-no" aria-hidden="true">181</span>    }
+<span class="line-no" aria-hidden="true">182</span>    const quantity = decimal(input.quantity, &#39;Cantidad&#39;);
+<span class="line-no" aria-hidden="true">183</span>    if ([&#39;in&#39;,&#39;return_in&#39;,&#39;adjust_in&#39;].includes(kind)) post(db, operation, product, location, quantity);
+<span class="line-no" aria-hidden="true">184</span>    else if ([&#39;out&#39;,&#39;return_out&#39;,&#39;adjust_out&#39;].includes(kind)) post(db, operation, product, location, -quantity);
+<span class="line-no" aria-hidden="true">185</span>    else if (kind === &#39;transfer&#39;) {
+<span class="line-no" aria-hidden="true">186</span>      const destination = reference(db, &#39;locations&#39;, input.destination, &#39;Destino&#39;);
+<span class="line-no" aria-hidden="true">187</span>      if (destination === location) throw new InputError(&#39;Selecciona ubicaciones distintas.&#39;);
+<span class="line-no" aria-hidden="true">188</span>      post(db, operation, product, location, -quantity);
+<span class="line-no" aria-hidden="true">189</span>      post(db, operation, product, destination, quantity);
+<span class="line-no" aria-hidden="true">190</span>    } else throw new InputError(&#39;Tipo de movimiento inválido.&#39;);
+<span class="line-no" aria-hidden="true">191</span>    return product;
+<span class="line-no" aria-hidden="true">192</span>  }</code></pre></details>
+          </article>
+          <article class="source" id="src-count" tabindex="-1">
+            <h3>Control de versión del conteo</h3>
+            <p><code>inventory.mjs:174</code> · <a href="../inventory.mjs">Abrir archivo original</a></p>
+            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true">174</span>    if (kind === &#39;count&#39;) {
+<span class="line-no" aria-hidden="true">175</span>      const expected = integer(input.version, &#39;Versión del saldo&#39;, 0, Number.MAX_SAFE_INTEGER);
+<span class="line-no" aria-hidden="true">176</span>      const current = balance(db, product, location);
+<span class="line-no" aria-hidden="true">177</span>      if (current.version !== expected) throw new InputError(&#39;El saldo cambió después de abrir el conteo. Consulta el nuevo saldo y vuelve a contar.&#39;, 409);
+<span class="line-no" aria-hidden="true">178</span>      const count = decimal(input.quantity, &#39;Conteo físico&#39;, 3, true);
+<span class="line-no" aria-hidden="true">179</span>      post(db, operation, product, location, count - current.balance, count);
+<span class="line-no" aria-hidden="true">180</span>      return product;
+<span class="line-no" aria-hidden="true">181</span>    }</code></pre></details>
+          </article>
+          <article class="source" id="src-purchase" tabindex="-1">
+            <h3>Validar y crear una orden</h3>
+            <p><code>inventory.mjs:194</code> · <a href="../inventory.mjs">Abrir archivo original</a></p>
+            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true">194</span>  function purchase(db, input) {
+<span class="line-no" aria-hidden="true">195</span>    const supplier = reference(db, &#39;suppliers&#39;, input.supplier);
+<span class="line-no" aria-hidden="true">196</span>    const location = reference(db, &#39;locations&#39;, input.location);
+<span class="line-no" aria-hidden="true">197</span>    const due = str(input.due, &#39;Fecha esperada&#39;, 10, true)
+<span class="line-no" aria-hidden="true">198</span>      || day(offset(now(), one(db, &#39;SELECT lead FROM suppliers WHERE id=?&#39;, supplier).lead));
+<span class="line-no" aria-hidden="true">199</span>    if (!/^\d{4}-\d{2}-\d{2}$/.test(due) || !Number.isFinite(Date.parse(due)) || day(new Date(due)) !== due || due &lt; day()) {
+<span class="line-no" aria-hidden="true">200</span>      throw new InputError(&#39;La fecha esperada debe ser válida y no anterior a hoy (UTC).&#39;);
+<span class="line-no" aria-hidden="true">201</span>    }
+<span class="line-no" aria-hidden="true">202</span>    const items = (input.lines ?? []).filter(line =&gt; line.product || line.quantity);
+<span class="line-no" aria-hidden="true">203</span>    if (items.length &lt; 1 || items.length &gt; 100) throw new InputError(&#39;Incluye entre 1 y 100 renglones.&#39;);
+<span class="line-no" aria-hidden="true">204</span>    const lines = items.map(line =&gt; [reference(db, &#39;products&#39;, line.product, &#39;Producto&#39;), decimal(line.quantity, &#39;Cantidad solicitada&#39;)]);
+<span class="line-no" aria-hidden="true">205</span>    if (new Set(lines.map(line =&gt; line[0])).size !== lines.length) throw new InputError(&#39;Agrupa las cantidades del mismo producto en un renglón.&#39;);
+<span class="line-no" aria-hidden="true">206</span>    const id = run(db, &#39;INSERT INTO orders(supplier,location,created,due,note) VALUES(?,?,?,?,?)&#39;,
+<span class="line-no" aria-hidden="true">207</span>      supplier, location, now(), due, str(input.note, &#39;Referencia&#39;, 240, true)).lastInsertRowid;
+<span class="line-no" aria-hidden="true">208</span>    for (const [product, quantity] of lines) run(db, &#39;INSERT INTO order_lines(order_id,product,quantity) VALUES(?,?,?)&#39;, id, product, quantity);
+<span class="line-no" aria-hidden="true">209</span>    return id;
+<span class="line-no" aria-hidden="true">210</span>  }</code></pre></details>
+          </article>
+          <article class="source" id="src-close" tabindex="-1">
+            <h3>Cierre de una orden</h3>
+            <p><code>inventory.mjs:267</code> · <a href="../inventory.mjs">Abrir archivo original</a></p>
+            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true">267</span>        case &#39;close&#39;: {
+<span class="line-no" aria-hidden="true">268</span>          entity = reference(db, &#39;orders&#39;, input.id, &#39;Orden&#39;);
+<span class="line-no" aria-hidden="true">269</span>          if (!run(db, &#39;UPDATE orders SET closed=1 WHERE id=? AND closed=0&#39;, entity).changes) throw new InputError(&#39;La orden ya está cerrada.&#39;, 409);
+<span class="line-no" aria-hidden="true">270</span>          break;
+<span class="line-no" aria-hidden="true">271</span>        }</code></pre></details>
+          </article>
+          <article class="source" id="src-receive" tabindex="-1">
+            <h3>Validar y aplicar una recepción</h3>
+            <p><code>inventory.mjs:212</code> · <a href="../inventory.mjs">Abrir archivo original</a></p>
+            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true">212</span>  function receipt(db, operation, input) {
+<span class="line-no" aria-hidden="true">213</span>    const line = one(db, `SELECT l.*,o.closed,o.location FROM order_lines l JOIN orders o ON o.id=l.order_id WHERE l.id=?`,
+<span class="line-no" aria-hidden="true">214</span>      integer(input.line, &#39;Renglón&#39;));
+<span class="line-no" aria-hidden="true">215</span>    if (!line || line.closed) throw new InputError(&#39;El renglón no pertenece a una orden abierta.&#39;, 409);
+<span class="line-no" aria-hidden="true">216</span>    const quantity = decimal(input.quantity, &#39;Cantidad recibida&#39;);
+<span class="line-no" aria-hidden="true">217</span>    if (quantity &gt; line.quantity - line.received) throw new InputError(&#39;La recepción supera la cantidad pendiente.&#39;, 409);
+<span class="line-no" aria-hidden="true">218</span>    post(db, operation, line.product, line.location, quantity, null, line.id);
+<span class="line-no" aria-hidden="true">219</span>    run(db, &#39;UPDATE order_lines SET received=received+? WHERE id=?&#39;, quantity, line.id);
+<span class="line-no" aria-hidden="true">220</span>    return line.id;
+<span class="line-no" aria-hidden="true">221</span>  }</code></pre></details>
+          </article>
+          <article class="source" id="src-mutate" tabindex="-1">
+            <h3>Roles y repetición de una operación</h3>
+            <p><code>inventory.mjs:223</code> · <a href="../inventory.mjs">Abrir archivo original</a></p>
+            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true">223</span>  export function mutate(db, actor, action, input, time = now()) {
+<span class="line-no" aria-hidden="true">224</span>    const role = actor.role;
+<span class="line-no" aria-hidden="true">225</span>    const administrator = [&#39;master&#39;,&#39;product&#39;,&#39;import&#39;,&#39;user&#39;,&#39;user-status&#39;,&#39;user-password&#39;];
+<span class="line-no" aria-hidden="true">226</span>    const operator = [&#39;move&#39;,&#39;order&#39;,&#39;receive&#39;,&#39;close&#39;];
+<span class="line-no" aria-hidden="true">227</span>    if (!(administrator.includes(action) &amp;&amp; role === &#39;admin&#39;) &amp;&amp;
+<span class="line-no" aria-hidden="true">228</span>        !(operator.includes(action) &amp;&amp; [&#39;admin&#39;,&#39;operator&#39;].includes(role))) {
+<span class="line-no" aria-hidden="true">229</span>      throw new InputError(&#39;Tu rol no permite esta operación.&#39;, 403);
+<span class="line-no" aria-hidden="true">230</span>    }
+<span class="line-no" aria-hidden="true">231</span>    const request = str(input.request, &#39;Identificador de operación&#39;, 64);
+<span class="line-no" aria-hidden="true">232</span>    const fingerprint = action === &#39;user&#39; || action === &#39;user-password&#39;
+<span class="line-no" aria-hidden="true">233</span>      ? digest(JSON.stringify([action, input.name ?? &#39;&#39;, input.role ?? &#39;&#39;, input.id ?? &#39;&#39;]))
+<span class="line-no" aria-hidden="true">234</span>      : digest(JSON.stringify([action, action === &#39;import&#39; ? input.csv : input]));
+<span class="line-no" aria-hidden="true">235</span>    return transaction(db, () =&gt; {
+<span class="line-no" aria-hidden="true">236</span>      if (!one(db, &#39;SELECT 1 FROM users WHERE id=? AND role=? AND active=1&#39;, actor.id, role)) {
+<span class="line-no" aria-hidden="true">237</span>        throw new InputError(&#39;La cuenta ya no tiene permiso para esta operación.&#39;, 403);
+<span class="line-no" aria-hidden="true">238</span>      }
+<span class="line-no" aria-hidden="true">239</span>      const existing = one(db, &#39;SELECT actor,fingerprint,entity FROM operations WHERE request=?&#39;, request);
+<span class="line-no" aria-hidden="true">240</span>      if (existing) {
+<span class="line-no" aria-hidden="true">241</span>        if (existing.actor !== actor.id || existing.fingerprint !== fingerprint) throw new InputError(&#39;El identificador ya pertenece a otra operación.&#39;, 409);
+<span class="line-no" aria-hidden="true">242</span>        return { id: existing.entity, repeated: true };
+<span class="line-no" aria-hidden="true">243</span>      }</code></pre></details>
+          </article>
+          <article class="source" id="src-delivery-ref" tabindex="-1">
+            <h3>Referencia de remisión por renglón</h3>
+            <p><code>inventory.mjs:289</code> · <a href="../inventory.mjs">Abrir archivo original</a></p>
+            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true">289</span>        case &#39;receive&#39;:
+<span class="line-no" aria-hidden="true">290</span>          entity = integer(input.line, &#39;Renglón&#39;);
+<span class="line-no" aria-hidden="true">291</span>          if (one(db, &quot;SELECT 1 FROM operations WHERE action=&#39;receive&#39; AND entity=? AND note=? COLLATE NOCASE&quot;, entity, note)) {
+<span class="line-no" aria-hidden="true">292</span>            throw new InputError(&#39;Ya se registró esa referencia de entrega en este renglón.&#39;, 409);
+<span class="line-no" aria-hidden="true">293</span>          }
+<span class="line-no" aria-hidden="true">294</span>          break;</code></pre></details>
+          </article>
+          <article class="source" id="src-write" tabindex="-1">
+            <h3>Inserción de auditoría y despacho de escritura</h3>
+            <p><code>inventory.mjs:296</code> · <a href="../inventory.mjs">Abrir archivo original</a></p>
+            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true">296</span>      run(db, &#39;INSERT INTO operations(id,request,actor,action,at,note,entity,fingerprint) VALUES(?,?,?,?,?,?,?,?)&#39;,
+<span class="line-no" aria-hidden="true">297</span>        operation, request, actor.id, recordedAction, time, note, entity, fingerprint);
+<span class="line-no" aria-hidden="true">298</span>      if (action === &#39;move&#39;) move(db, operation, input);
+<span class="line-no" aria-hidden="true">299</span>      if (action === &#39;receive&#39;) receipt(db, operation, input);
+<span class="line-no" aria-hidden="true">300</span>      return { id: entity, repeated: false };
+<span class="line-no" aria-hidden="true">301</span>    });
+<span class="line-no" aria-hidden="true">302</span>  }</code></pre></details>
+          </article>
+          <article class="source" id="src-analyze" tabindex="-1">
+            <h3>Demanda, existencias y pedidos pendientes</h3>
+            <p><code>reports.mjs:38</code> · <a href="../reports.mjs">Abrir archivo original</a></p>
+            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true"> 38</span>  export function analyze(db, location = 0, date = new Date(), productId = null) {
+<span class="line-no" aria-hidden="true"> 39</span>    // Only complete UTC days enter the demand estimate. Live stock and orders include today.
+<span class="line-no" aria-hidden="true"> 40</span>    const end = day(date);
+<span class="line-no" aria-hidden="true"> 41</span>    const start = day(offset(date, -90));
+<span class="line-no" aria-hidden="true"> 42</span>    const dates = Array.from({ length: 90 }, (_, i) =&gt; day(offset(start, i)));
+<span class="line-no" aria-hidden="true"> 43</span>    const group = rows =&gt; {
+<span class="line-no" aria-hidden="true"> 44</span>      const result = Map.groupBy(rows, row =&gt; row.product);
+<span class="line-no" aria-hidden="true"> 45</span>      return product =&gt; result.get(product) ?? [];
+<span class="line-no" aria-hidden="true"> 46</span>    };
+<span class="line-no" aria-hidden="true"> 47</span>    const ledgerProduct = productId === null ? &#39;&#39; : &#39; AND l.product=?&#39;;
+<span class="line-no" aria-hidden="true"> 48</span>    const stockProduct = productId === null ? &#39;&#39; : &#39; AND product=?&#39;;
+<span class="line-no" aria-hidden="true"> 49</span>    const productArgs = productId === null ? [] : [productId];
+<span class="line-no" aria-hidden="true"> 50</span>    const changes = group(all(db, `SELECT l.product,substr(o.at,1,10) AS date,
+<span class="line-no" aria-hidden="true"> 51</span>      SUM(l.delta) AS delta,SUM(CASE WHEN o.action=&#39;out&#39; THEN -l.delta ELSE 0 END) AS demand
+<span class="line-no" aria-hidden="true"> 52</span>      FROM operations o JOIN ledger l ON l.operation=o.id WHERE o.at&gt;=? AND o.at&lt;? AND (?=0 OR l.location=?)${ledgerProduct}
+<span class="line-no" aria-hidden="true"> 53</span>      GROUP BY l.product,date ORDER BY date`, start, end, location, location, ...productArgs));
+<span class="line-no" aria-hidden="true"> 54</span>    const openings = group(all(db, `SELECT l.product,SUM(l.delta) AS total FROM operations o JOIN ledger l ON l.operation=o.id
+<span class="line-no" aria-hidden="true"> 55</span>      WHERE o.at&lt;? AND (?=0 OR l.location=?)${ledgerProduct} GROUP BY l.product`, start, location, location, ...productArgs));
+<span class="line-no" aria-hidden="true"> 56</span>    const stocks = group(all(db, &#39;SELECT product,SUM(balance) AS total FROM stock WHERE (?=0 OR location=?)&#39;+stockProduct+&#39; GROUP BY product&#39;,</code></pre></details>
+          </article>
+          <article class="source" id="src-formula" tabindex="-1">
+            <h3>Ventana de 28 días, umbrales y sugerencia</h3>
+            <p><code>reports.mjs:81</code> · <a href="../reports.mjs">Abrir archivo original</a></p>
+            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true"> 81</span>      const recent = samples.slice(-28);
+<span class="line-no" aria-hidden="true"> 82</span>      const average = recent.length ? recent.reduce((sum, value) =&gt; sum + value, 0) / recent.length : 0;
+<span class="line-no" aria-hidden="true"> 83</span>      const deviation = recent.length &gt; 1
+<span class="line-no" aria-hidden="true"> 84</span>        ? Math.sqrt(recent.reduce((sum, value) =&gt; sum + (value - average) ** 2, 0) / (recent.length - 1)) : 0;
+<span class="line-no" aria-hidden="true"> 85</span>      const sufficient = recent.length === 28;
+<span class="line-no" aria-hidden="true"> 86</span>      const safety = sufficient ? Math.ceil(1.645 * deviation * Math.sqrt(product.lead)) : null;
+<span class="line-no" aria-hidden="true"> 87</span>      const reorder = Math.max(product.minimum, sufficient ? Math.ceil(average * product.lead + safety) : 0);
+<span class="line-no" aria-hidden="true"> 88</span>      const target = sufficient ? Math.max(reorder, Math.ceil(average * (product.lead + 14) + safety)) : reorder;
+<span class="line-no" aria-hidden="true"> 89</span>      const deadline = day(offset(date, product.lead));
+<span class="line-no" aria-hidden="true"> 90</span>      const pending = orders.reduce((sum, row) =&gt; sum + row.quantity, 0);
+<span class="line-no" aria-hidden="true"> 91</span>      const timely = orders.filter(row =&gt; row.due &gt;= end &amp;&amp; row.due &lt;= deadline).reduce((sum, row) =&gt; sum + row.quantity, 0);
+<span class="line-no" aria-hidden="true"> 92</span>      const overdue = orders.filter(row =&gt; row.due &lt; end).reduce((sum, row) =&gt; sum + row.quantity, 0);
+<span class="line-no" aria-hidden="true"> 93</span>      const averageStock = days ? balances.reduce((sum, value) =&gt; sum + value, 0) / days : 0;
+<span class="line-no" aria-hidden="true"> 94</span>      const position = stock + timely;
+<span class="line-no" aria-hidden="true"> 95</span>      const suggestion = position &lt;= reorder ? Math.max(0, target - position) : 0;
+<span class="line-no" aria-hidden="true"> 96</span>      const low = stock &lt;= reorder;
+<span class="line-no" aria-hidden="true"> 97</span>      const risk = (average &gt; 0 &amp;&amp; stock &lt; average * product.lead) || (stock === 0 &amp;&amp; reorder &gt; 0);</code></pre></details>
+          </article>
+          <article class="source" id="src-plan-ui" tabindex="-1">
+            <h3>Pantalla de planificación</h3>
+            <p><code>views.mjs:107</code> · <a href="../views.mjs">Abrir archivo original</a></p>
+            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true">107</span>  function planningPage(db,q,products,locations,editor) {
+<span class="line-no" aria-hidden="true">108</span>    const product = products.find(([id])=&gt;String(id)===q.get(&#39;product&#39;))?.[0];
+<span class="line-no" aria-hidden="true">109</span>    const location = q.get(&#39;location&#39;) || &#39;0&#39;;
+<span class="line-no" aria-hidden="true">110</span>    const choices = [[0,&#39;Todas las ubicaciones&#39;],...locations];
+<span class="line-no" aria-hidden="true">111</span>    let plan, error;
+<span class="line-no" aria-hidden="true">112</span>    if ((q.has(&#39;product&#39;) &amp;&amp; !product) || !choices.some(([id])=&gt;String(id)===location)) {
+<span class="line-no" aria-hidden="true">113</span>      error = &#39;Selecciona un producto y una ubicación registrados.&#39;;
+<span class="line-no" aria-hidden="true">114</span>    } else if (product) {
+<span class="line-no" aria-hidden="true">115</span>      try { plan = loadPlan(db,product,Number(location),q); }
+<span class="line-no" aria-hidden="true">116</span>      catch (failure) {
+<span class="line-no" aria-hidden="true">117</span>        if (!(failure instanceof InputError)) throw failure;
+<span class="line-no" aria-hidden="true">118</span>        error = failure.message;
+<span class="line-no" aria-hidden="true">119</span>      }
+<span class="line-no" aria-hidden="true">120</span>    }</code></pre></details>
+          </article>
+          <article class="source" id="src-plan-load" tabindex="-1">
+            <h3>Lectura del ámbito y recepciones</h3>
+            <p><code>planning.mjs:118</code> · <a href="../planning.mjs">Abrir archivo original</a></p>
+            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true">118</span>  export function loadPlan(db, product, location, query, date = new Date()) {
+<span class="line-no" aria-hidden="true">119</span>    const item = analyze(db,location,date,product)[0];
+<span class="line-no" aria-hidden="true">120</span>    if (!item) return null;
+<span class="line-no" aria-hidden="true">121</span>    const first = one(db,`SELECT MIN(o.at) AS at
+<span class="line-no" aria-hidden="true">122</span>      FROM ledger l JOIN operations o ON o.id=l.operation WHERE l.product=? AND (?=0 OR l.location=?)`,
+<span class="line-no" aria-hidden="true">123</span>    product,location,location).at?.slice(0,10);
+<span class="line-no" aria-hidden="true">124</span>    const history = item.daily.filter(row=&gt;first &amp;&amp; row.date&gt;=first).map(row=&gt;row.quantity);
+<span class="line-no" aria-hidden="true">125</span>    const orders = all(db,`SELECT o.due,SUM(l.quantity-l.received) AS quantity
+<span class="line-no" aria-hidden="true">126</span>      FROM order_lines l JOIN orders o ON o.id=l.order_id
+<span class="line-no" aria-hidden="true">127</span>      WHERE l.product=? AND o.closed=0 AND l.received&lt;l.quantity AND (?=0 OR o.location=?)
+<span class="line-no" aria-hidden="true">128</span>      GROUP BY o.due ORDER BY o.due`,product,location,location);
+<span class="line-no" aria-hidden="true">129</span>    return { item, ...projectPlan({ history,stock:item.stock,minimum:item.minimum,orders },scenario(query,item.lead),date) };
+<span class="line-no" aria-hidden="true">130</span>  }</code></pre></details>
+          </article>
+          <article class="source" id="src-plan-forecast" tabindex="-1">
+            <h3>Cortes temporales y error de ambos métodos</h3>
+            <p><code>planning.mjs:31</code> · <a href="../planning.mjs">Abrir archivo original</a></p>
+            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true"> 31</span>  export function forecast(history, horizon) {
+<span class="line-no" aria-hidden="true"> 32</span>    const recent = history.slice(-trainingDays);
+<span class="line-no" aria-hidden="true"> 33</span>    const activeDays = recent.filter(value=&gt;value&gt;0).length;
+<span class="line-no" aria-hidden="true"> 34</span>    const baseline = averageRate(history);
+<span class="line-no" aria-hidden="true"> 35</span>    const alternative = activeDays &gt; 0 &amp;&amp; activeDays &lt;= recent.length/2 ? intermittentRate(history) : null;
+<span class="line-no" aria-hidden="true"> 36</span>    const errors = { average:[], paired:[], sba:[] };
+<span class="line-no" aria-hidden="true"> 37</span>    const last = history.length-horizon;
+<span class="line-no" aria-hidden="true"> 38</span>    // &#39;origin&#39; is the first day evaluated. Training ends on the previous day.
+<span class="line-no" aria-hidden="true"> 39</span>    for (let origin=Math.max(trainingDays,last-27);origin&lt;=last;origin++) {
+<span class="line-no" aria-hidden="true"> 40</span>      const training = history.slice(0,origin);
+<span class="line-no" aria-hidden="true"> 41</span>      const actual = sum(history.slice(origin,origin+horizon));
+<span class="line-no" aria-hidden="true"> 42</span>      const error = averageRate(training)*horizon-actual;
+<span class="line-no" aria-hidden="true"> 43</span>      errors.average.push(error);
+<span class="line-no" aria-hidden="true"> 44</span>      const sba = intermittentRate(training);
+<span class="line-no" aria-hidden="true"> 45</span>      if (sba !== null) {
+<span class="line-no" aria-hidden="true"> 46</span>        errors.paired.push(error);
+<span class="line-no" aria-hidden="true"> 47</span>        errors.sba.push(sba*horizon-actual);
+<span class="line-no" aria-hidden="true"> 48</span>      }
+<span class="line-no" aria-hidden="true"> 49</span>    }
+<span class="line-no" aria-hidden="true"> 50</span>    const score = entries =&gt; entries.length &gt;= minimumOrigins
+<span class="line-no" aria-hidden="true"> 51</span>      ? { mae:mean(entries.map(Math.abs)), bias:mean(entries) } : null;
+<span class="line-no" aria-hidden="true"> 52</span>    const alternativeScore = alternative === null ? null : score(errors.sba);
+<span class="line-no" aria-hidden="true"> 53</span>    const origins = alternativeScore ? errors.paired : errors.average;
+<span class="line-no" aria-hidden="true"> 54</span>    const scores = { average:score(origins), sba:alternativeScore };
+<span class="line-no" aria-hidden="true"> 55</span>    const method = scores.sba &amp;&amp; scores.average &amp;&amp; scores.sba.mae &lt; scores.average.mae ? &#39;sba&#39; : &#39;average&#39;;
+<span class="line-no" aria-hidden="true"> 56</span>    return {
+<span class="line-no" aria-hidden="true"> 57</span>      method, rate:method === &#39;sba&#39; ? alternative : baseline,
+<span class="line-no" aria-hidden="true"> 58</span>      days:history.length, activeDays, origins:origins.length, horizon, ...scores
+<span class="line-no" aria-hidden="true"> 59</span>    };
+<span class="line-no" aria-hidden="true"> 60</span>  }
+<span class="line-no" aria-hidden="true"> 61</span></code></pre></details>
+          </article>
+          <article class="source" id="src-plan-sba" tabindex="-1">
+            <h3>Demanda intermitente con Croston-SBA</h3>
+            <p><code>planning.mjs:14</code> · <a href="../planning.mjs">Abrir archivo original</a></p>
+            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true"> 14</span>  export function intermittentRate(history) {
+<span class="line-no" aria-hidden="true"> 15</span>    let size = 0, interval = 0, previous = -1, events = 0;
+<span class="line-no" aria-hidden="true"> 16</span>    for (const [index,demand] of history.entries()) {
+<span class="line-no" aria-hidden="true"> 17</span>      if (demand === 0) continue;
+<span class="line-no" aria-hidden="true"> 18</span>      if (events === 0) {
+<span class="line-no" aria-hidden="true"> 19</span>        size = demand;
+<span class="line-no" aria-hidden="true"> 20</span>        interval = index+1;
+<span class="line-no" aria-hidden="true"> 21</span>      } else {
+<span class="line-no" aria-hidden="true"> 22</span>        size += alpha*(demand-size);
+<span class="line-no" aria-hidden="true"> 23</span>        interval += alpha*(index-previous-interval);
+<span class="line-no" aria-hidden="true"> 24</span>      }
+<span class="line-no" aria-hidden="true"> 25</span>      previous = index;
+<span class="line-no" aria-hidden="true"> 26</span>      events++;
+<span class="line-no" aria-hidden="true"> 27</span>    }
+<span class="line-no" aria-hidden="true"> 28</span>    return events &lt; 3 ? null : (1-alpha/2)*size/interval;
+<span class="line-no" aria-hidden="true"> 29</span>  }
+<span class="line-no" aria-hidden="true"> 30</span></code></pre></details>
+          </article>
+          <article class="source" id="src-plan-project" tabindex="-1">
+            <h3>Proyección por día y límite de capacidad</h3>
+            <p><code>planning.mjs:96</code> · <a href="../planning.mjs">Abrir archivo original</a></p>
+            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true"> 96</span>    const timeline = [];
+<span class="line-no" aria-hidden="true"> 97</span>    let close = stock;
+<span class="line-no" aria-hidden="true"> 98</span>    for (let i=0;i&lt;Math.max(21,lead+coverage);i++) {
+<span class="line-no" aria-hidden="true"> 99</span>      const dateKey = day(offset(date,i));
+<span class="line-no" aria-hidden="true">100</span>      const incoming = byDay.get(dateKey) ?? 0;
+<span class="line-no" aria-hidden="true">101</span>      const opening = close+incoming;
+<span class="line-no" aria-hidden="true">102</span>      close = opening-daily;
+<span class="line-no" aria-hidden="true">103</span>      timeline.push({ date:dateKey,incoming,opening,close });
+<span class="line-no" aria-hidden="true">104</span>    }
+<span class="line-no" aria-hidden="true">105</span>    const shortage = sufficient ? timeline.find(row=&gt;row.close &lt; -1e-6)?.date ?? null : null;
+<span class="line-no" aria-hidden="true">106</span>    const position = stock+timely;
+<span class="line-no" aria-hidden="true">107</span>    const requested = position &lt;= reorder || (shortage &amp;&amp; shortage &lt; due) ? Math.max(0,target-position) : 0;
+<span class="line-no" aria-hidden="true">108</span>    const space = capacity === null ? requested : Math.max(0,Math.floor(capacity-Math.max(0,timeline[lead].opening)+1e-6));
+<span class="line-no" aria-hidden="true">109</span>    const suggestion = Math.min(space,requested);
+<span class="line-no" aria-hidden="true">110</span>    const aboveCapacity = capacity === null ? null : timeline.find(row=&gt;
+<span class="line-no" aria-hidden="true">111</span>      row.opening+(row.date &gt;= due ? suggestion : 0) &gt; capacity+1e-6)?.date ?? null;
+<span class="line-no" aria-hidden="true">112</span>    return {
+<span class="line-no" aria-hidden="true">113</span>      comparison, rate, safety, reorder, target, stock, position, timely, overdue, due, shortage,
+<span class="line-no" aria-hidden="true">114</span>      requested, suggestion, aboveCapacity, timeline, assumptions
+<span class="line-no" aria-hidden="true">115</span>    };
+<span class="line-no" aria-hidden="true">116</span>  }
+<span class="line-no" aria-hidden="true">117</span>
+<span class="line-no" aria-hidden="true">118</span>  export function loadPlan(db, product, location, query, date = new Date()) {
+<span class="line-no" aria-hidden="true">119</span>    const item = analyze(db,location,date,product)[0];
+<span class="line-no" aria-hidden="true">120</span>    if (!item) return null;</code></pre></details>
+          </article>
+          <article class="source" id="src-plan-test" tabindex="-1">
+            <h3>Prueba de aislamiento temporal</h3>
+            <p><code>test/planning.test.mjs:6</code> · <a href="../test/planning.test.mjs">Abrir archivo original</a></p>
+            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true">  6</span>  test(&#39;rolling forecasts train on the prefix and score the next complete horizon&#39;,()=&gt;{
+<span class="line-no" aria-hidden="true">  7</span>    // The eight forecasts before the first eight zero days are 1000 × (28−k)/28 for k=0..7.
+<span class="line-no" aria-hidden="true">  8</span>    const history = [...Array(28).fill(1000),...Array(8).fill(0)];
+<span class="line-no" aria-hidden="true">  9</span>    const score = forecast(history,1);
+<span class="line-no" aria-hidden="true"> 10</span>    assert.equal(score.origins,8);
+<span class="line-no" aria-hidden="true"> 11</span>    assert.equal(score.method,&#39;average&#39;);
+<span class="line-no" aria-hidden="true"> 12</span>    assert(Math.abs(score.average.mae-875)&lt;1e-9);
+<span class="line-no" aria-hidden="true"> 13</span>    assert(Math.abs(score.average.bias-875)&lt;1e-9);
+<span class="line-no" aria-hidden="true"> 14</span>    assert.equal(forecast(history,365).average,null);
+<span class="line-no" aria-hidden="true"> 15</span>  });</code></pre></details>
+          </article>
+          <article class="source" id="src-history" tabindex="-1">
+            <h3>Alcance y paginación del historial</h3>
+            <p><code>reports.mjs:11</code> · <a href="../reports.mjs">Abrir archivo original</a></p>
+            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true"> 11</span>  export function historyScope(query) {
+<span class="line-no" aria-hidden="true"> 12</span>    const scope = new URLSearchParams();
+<span class="line-no" aria-hidden="true"> 13</span>    for (const name of [&#39;product&#39;,&#39;location&#39;,&#39;kind&#39;,&#39;from&#39;,&#39;to&#39;]) {
+<span class="line-no" aria-hidden="true"> 14</span>      const value = query.get(name);
+<span class="line-no" aria-hidden="true"> 15</span>      if (value) scope.set(name,value);
+<span class="line-no" aria-hidden="true"> 16</span>    }
+<span class="line-no" aria-hidden="true"> 17</span>    return scope;
+<span class="line-no" aria-hidden="true"> 18</span>  }
+<span class="line-no" aria-hidden="true"> 19</span>
+<span class="line-no" aria-hidden="true"> 20</span>  export function historyRows(db, scope, page) {
+<span class="line-no" aria-hidden="true"> 21</span>    const conditions = [];
+<span class="line-no" aria-hidden="true"> 22</span>    const values = [];
+<span class="line-no" aria-hidden="true"> 23</span>    const columns = {
+<span class="line-no" aria-hidden="true"> 24</span>      product:&#39;product=?&#39;, location:&#39;location=?&#39;, kind:&#39;action=?&#39;, from:&#39;at&gt;=?&#39;, to:&#39;at&lt;=?&#39;
+<span class="line-no" aria-hidden="true"> 25</span>    };
+<span class="line-no" aria-hidden="true"> 26</span>    for (const [name,value] of scope) {
+<span class="line-no" aria-hidden="true"> 27</span>      conditions.push(columns[name]);
+<span class="line-no" aria-hidden="true"> 28</span>      values.push(name === &#39;to&#39; ? value+&#39;T23:59:59.999Z&#39; : value);
+<span class="line-no" aria-hidden="true"> 29</span>    }
+<span class="line-no" aria-hidden="true"> 30</span>    if (page?.before) {
+<span class="line-no" aria-hidden="true"> 31</span>      conditions.push(&#39;id&lt;?&#39;);
+<span class="line-no" aria-hidden="true"> 32</span>      values.push(page.before);
+<span class="line-no" aria-hidden="true"> 33</span>    }
+<span class="line-no" aria-hidden="true"> 34</span>    const where = conditions.length ? &#39; WHERE &#39;+conditions.join(&#39; AND &#39;) : &#39;&#39;;
+<span class="line-no" aria-hidden="true"> 35</span>    return all(db, &#39;SELECT * FROM history&#39;+where+&#39; ORDER BY id DESC&#39;+(page ? &#39; LIMIT 51&#39; : &#39;&#39;), ...values);
+<span class="line-no" aria-hidden="true"> 36</span>  }</code></pre></details>
+          </article>
+          <article class="source" id="src-csv" tabindex="-1">
+            <h3>Representación segura en exportación CSV</h3>
+            <p><code>reports.mjs:189</code> · <a href="../reports.mjs">Abrir archivo original</a></p>
+            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true">189</span>  export function csv(rows) {
+<span class="line-no" aria-hidden="true">190</span>    return &#39;\uFEFF&#39; + rows.map(row =&gt; row.map(value =&gt; {
+<span class="line-no" aria-hidden="true">191</span>      let cell = String(value ?? &#39;&#39;);
+<span class="line-no" aria-hidden="true">192</span>      if (typeof value === &#39;string&#39; &amp;&amp; /^\s*[=+\-@\t\r]/u.test(cell)) cell = &quot;&#39;&quot; + cell;
+<span class="line-no" aria-hidden="true">193</span>      return &#39;&quot;&#39; + cell.replaceAll(&#39;&quot;&#39;, &#39;&quot;&quot;&#39;) + &#39;&quot;&#39;;
+<span class="line-no" aria-hidden="true">194</span>    }).join(&#39;,&#39;)).join(&#39;\r\n&#39;) + &#39;\r\n&#39;;
+<span class="line-no" aria-hidden="true">195</span>  }</code></pre></details>
+          </article>
+          <article class="source" id="src-import-confirm" tabindex="-1">
+            <h3>Vista previa y confirmación de un CSV</h3>
+            <p><code>app.mjs:207</code> · <a href="../app.mjs">Abrir archivo original</a></p>
+            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true">207</span>        if (action === &#39;import&#39;) {
+<span class="line-no" aria-hidden="true">208</span>          if (user.role !== &#39;admin&#39;) throw new InputError(&#39;Solo un administrador puede importar productos.&#39;,403);
+<span class="line-no" aria-hidden="true">209</span>          if (!input.csv || Buffer.byteLength(input.csv) &gt; 175000) throw new InputError(&#39;Carga un CSV de hasta 175 KB.&#39;);
+<span class="line-no" aria-hidden="true">210</span>          if (!input.confirm) {
+<span class="line-no" aria-hidden="true">211</span>            const preview = importProducts(db,input.csv);
+<span class="line-no" aria-hidden="true">212</span>            const binding = digest(JSON.stringify(preview.rows));
+<span class="line-no" aria-hidden="true">213</span>            const confirm = binding+importSignature(token,input.csv,binding);
+<span class="line-no" aria-hidden="true">214</span>            return send(response,200,page(db,user,new URL(&#39;/datos&#39;,origin),csrf,{ preview,confirm,source:input.csv }));
+<span class="line-no" aria-hidden="true">215</span>          }
+<span class="line-no" aria-hidden="true">216</span>          const binding = input.confirm.slice(0,64);
+<span class="line-no" aria-hidden="true">217</span>          if (!safeEqual(input.confirm,binding+importSignature(token,input.csv,binding))) {
+<span class="line-no" aria-hidden="true">218</span>            throw new InputError(&#39;El archivo o su confirmación cambió. Vuelve a validarlo.&#39;,409);
+<span class="line-no" aria-hidden="true">219</span>          }
+<span class="line-no" aria-hidden="true">220</span>          result = transaction(db,()=&gt;{
+<span class="line-no" aria-hidden="true">221</span>            const preview = importProducts(db,input.csv);
+<span class="line-no" aria-hidden="true">222</span>            const current = digest(JSON.stringify(preview.rows));
+<span class="line-no" aria-hidden="true">223</span>            return mutate(db,user,action,{
+<span class="line-no" aria-hidden="true">224</span>              ...input, rows:preview.rows, errors:binding === current ? preview.errors : [&#39;El catálogo cambió.&#39;]
+<span class="line-no" aria-hidden="true">225</span>            });
+<span class="line-no" aria-hidden="true">226</span>          });
+<span class="line-no" aria-hidden="true">227</span>        } else result = mutate(db,user,action,input);</code></pre></details>
+          </article>
+          <article class="source" id="src-users" tabindex="-1">
+            <h3>Usuarios y sesiones</h3>
+            <p><code>schema.sql:1</code> · <a href="../schema.sql">Abrir archivo original</a></p>
+            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true">  1</span>  CREATE TABLE users (
+<span class="line-no" aria-hidden="true">  2</span>    id INTEGER PRIMARY KEY, name TEXT NOT NULL COLLATE NOCASE UNIQUE, password TEXT NOT NULL,
+<span class="line-no" aria-hidden="true">  3</span>    role TEXT NOT NULL CHECK (role IN (&#39;admin&#39;,&#39;operator&#39;,&#39;reader&#39;)),
+<span class="line-no" aria-hidden="true">  4</span>    active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0,1))
+<span class="line-no" aria-hidden="true">  5</span>  ) STRICT;
+<span class="line-no" aria-hidden="true">  6</span>  CREATE TABLE sessions (
+<span class="line-no" aria-hidden="true">  7</span>    token TEXT PRIMARY KEY, user INTEGER NOT NULL REFERENCES users(id), expires INTEGER NOT NULL
+<span class="line-no" aria-hidden="true">  8</span>  ) STRICT;</code></pre></details>
+          </article>
+          <article class="source" id="src-locations" tabindex="-1">
+            <h3>Almacenes y ubicaciones</h3>
+            <p><code>schema.sql:15</code> · <a href="../schema.sql">Abrir archivo original</a></p>
+            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true"> 15</span>  CREATE TABLE warehouses (id INTEGER PRIMARY KEY, name TEXT NOT NULL COLLATE NOCASE UNIQUE) STRICT;
+<span class="line-no" aria-hidden="true"> 16</span>  CREATE TABLE locations (
+<span class="line-no" aria-hidden="true"> 17</span>    id INTEGER PRIMARY KEY, warehouse INTEGER NOT NULL REFERENCES warehouses(id),
+<span class="line-no" aria-hidden="true"> 18</span>    name TEXT NOT NULL COLLATE NOCASE, UNIQUE(warehouse,name)
+<span class="line-no" aria-hidden="true"> 19</span>  ) STRICT;</code></pre></details>
+          </article>
+          <article class="source" id="src-products" tabindex="-1">
+            <h3>Catálogos y productos</h3>
+            <p><code>schema.sql:20</code> · <a href="../schema.sql">Abrir archivo original</a></p>
+            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true"> 20</span>  CREATE TABLE products (
+<span class="line-no" aria-hidden="true"> 21</span>    id INTEGER PRIMARY KEY, sku TEXT NOT NULL COLLATE NOCASE UNIQUE, name TEXT NOT NULL,
+<span class="line-no" aria-hidden="true"> 22</span>    category INTEGER NOT NULL REFERENCES categories(id), unit INTEGER NOT NULL REFERENCES units(id),
+<span class="line-no" aria-hidden="true"> 23</span>    supplier INTEGER REFERENCES suppliers(id), barcode TEXT UNIQUE,
+<span class="line-no" aria-hidden="true"> 24</span>    cost INTEGER NOT NULL CHECK (cost &gt;= 0), minimum INTEGER NOT NULL CHECK (minimum &gt;= 0),
+<span class="line-no" aria-hidden="true"> 25</span>    created TEXT NOT NULL
+<span class="line-no" aria-hidden="true"> 26</span>  ) STRICT;</code></pre></details>
+          </article>
+          <article class="source" id="src-orders" tabindex="-1">
+            <h3>Cabecera de compras</h3>
+            <p><code>schema.sql:27</code> · <a href="../schema.sql">Abrir archivo original</a></p>
+            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true"> 27</span>  CREATE TABLE orders (
+<span class="line-no" aria-hidden="true"> 28</span>    id INTEGER PRIMARY KEY, supplier INTEGER NOT NULL REFERENCES suppliers(id),
+<span class="line-no" aria-hidden="true"> 29</span>    location INTEGER NOT NULL REFERENCES locations(id), created TEXT NOT NULL,
+<span class="line-no" aria-hidden="true"> 30</span>    due TEXT NOT NULL, note TEXT NOT NULL, closed INTEGER NOT NULL DEFAULT 0 CHECK(closed IN (0,1))
+<span class="line-no" aria-hidden="true"> 31</span>  ) STRICT;</code></pre></details>
+          </article>
+          <article class="source" id="src-order-lines" tabindex="-1">
+            <h3>Renglones y sus restricciones</h3>
+            <p><code>schema.sql:32</code> · <a href="../schema.sql">Abrir archivo original</a></p>
+            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true"> 32</span>  CREATE TABLE order_lines (
+<span class="line-no" aria-hidden="true"> 33</span>    id INTEGER PRIMARY KEY, order_id INTEGER NOT NULL REFERENCES orders(id),
+<span class="line-no" aria-hidden="true"> 34</span>    product INTEGER NOT NULL REFERENCES products(id), quantity INTEGER NOT NULL CHECK(quantity &gt; 0),
+<span class="line-no" aria-hidden="true"> 35</span>    received INTEGER NOT NULL DEFAULT 0 CHECK(received BETWEEN 0 AND quantity),
+<span class="line-no" aria-hidden="true"> 36</span>    UNIQUE(order_id,product)
+<span class="line-no" aria-hidden="true"> 37</span>  ) STRICT;</code></pre></details>
+          </article>
+          <article class="source" id="src-operations" tabindex="-1">
+            <h3>Auditoría de operaciones</h3>
+            <p><code>schema.sql:38</code> · <a href="../schema.sql">Abrir archivo original</a></p>
+            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true"> 38</span>  CREATE TABLE operations (
+<span class="line-no" aria-hidden="true"> 39</span>    id INTEGER PRIMARY KEY, request TEXT NOT NULL UNIQUE, actor INTEGER NOT NULL REFERENCES users(id),
+<span class="line-no" aria-hidden="true"> 40</span>    action TEXT NOT NULL, at TEXT NOT NULL, note TEXT NOT NULL, entity INTEGER, fingerprint TEXT NOT NULL
+<span class="line-no" aria-hidden="true"> 41</span>  ) STRICT;</code></pre></details>
+          </article>
+          <article class="source" id="src-ledger" tabindex="-1">
+            <h3>Libro de movimientos</h3>
+            <p><code>schema.sql:42</code> · <a href="../schema.sql">Abrir archivo original</a></p>
+            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true"> 42</span>  CREATE TABLE ledger (
+<span class="line-no" aria-hidden="true"> 43</span>    id INTEGER PRIMARY KEY, operation INTEGER NOT NULL REFERENCES operations(id),
+<span class="line-no" aria-hidden="true"> 44</span>    product INTEGER NOT NULL REFERENCES products(id), location INTEGER NOT NULL REFERENCES locations(id),
+<span class="line-no" aria-hidden="true"> 45</span>    delta INTEGER NOT NULL, balance INTEGER NOT NULL CHECK(balance BETWEEN 0 AND 1000000000000),
+<span class="line-no" aria-hidden="true"> 46</span>    prior INTEGER, counted INTEGER, order_line INTEGER REFERENCES order_lines(id),
+<span class="line-no" aria-hidden="true"> 47</span>    UNIQUE(operation,product,location)
+<span class="line-no" aria-hidden="true"> 48</span>  ) STRICT;
+<span class="line-no" aria-hidden="true"> 49</span>  CREATE INDEX ledger_pair ON ledger(product,location,id DESC);</code></pre></details>
+          </article>
+          <article class="source" id="src-immutable" tabindex="-1">
+            <h3>Índice de remisiones y disparadores</h3>
+            <p><code>schema.sql:51</code> · <a href="../schema.sql">Abrir archivo original</a></p>
+            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true"> 51</span>  CREATE UNIQUE INDEX unique_receipt_reference ON operations(entity,note COLLATE NOCASE) WHERE action=&#39;receive&#39;;
+<span class="line-no" aria-hidden="true"> 52</span>  CREATE INDEX session_expiry ON sessions(expires);
+<span class="line-no" aria-hidden="true"> 53</span>  CREATE TRIGGER ledger_no_update BEFORE UPDATE ON ledger BEGIN SELECT RAISE(ABORT,&#39;immutable ledger&#39;); END;
+<span class="line-no" aria-hidden="true"> 54</span>  CREATE TRIGGER ledger_no_delete BEFORE DELETE ON ledger BEGIN SELECT RAISE(ABORT,&#39;immutable ledger&#39;); END;
+<span class="line-no" aria-hidden="true"> 55</span>  CREATE TRIGGER operations_no_update BEFORE UPDATE ON operations BEGIN SELECT RAISE(ABORT,&#39;immutable audit&#39;); END;
+<span class="line-no" aria-hidden="true"> 56</span>  CREATE TRIGGER operations_no_delete BEFORE DELETE ON operations BEGIN SELECT RAISE(ABORT,&#39;immutable audit&#39;); END;</code></pre></details>
+          </article>
+          <article class="source" id="src-derived" tabindex="-1">
+            <h3>Vistas derivadas del libro</h3>
+            <p><code>schema.sql:57</code> · <a href="../schema.sql">Abrir archivo original</a></p>
+            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true"> 57</span>  CREATE VIEW stock AS
+<span class="line-no" aria-hidden="true"> 58</span>    SELECT l.product,l.location,l.balance,l.id AS version FROM ledger l
+<span class="line-no" aria-hidden="true"> 59</span>    JOIN (SELECT MAX(id) AS id FROM ledger GROUP BY product,location) latest ON latest.id=l.id;
+<span class="line-no" aria-hidden="true"> 60</span>  CREATE VIEW history AS
+<span class="line-no" aria-hidden="true"> 61</span>    SELECT l.*,o.at,o.action,o.note,u.name AS actor,p.sku,p.name AS product_name,
+<span class="line-no" aria-hidden="true"> 62</span>      w.name || &#39; / &#39; || s.name AS place,ol.order_id
+<span class="line-no" aria-hidden="true"> 63</span>    FROM ledger l JOIN operations o ON o.id=l.operation JOIN users u ON u.id=o.actor
+<span class="line-no" aria-hidden="true"> 64</span>    JOIN products p ON p.id=l.product JOIN locations s ON s.id=l.location
+<span class="line-no" aria-hidden="true"> 65</span>    JOIN warehouses w ON w.id=s.warehouse LEFT JOIN order_lines ol ON ol.id=l.order_line;</code></pre></details>
+          </article>
+          <article class="source" id="src-backup" tabindex="-1">
+            <h3>Creación de un respaldo</h3>
+            <p><code>backup.mjs:38</code> · <a href="../backup.mjs">Abrir archivo original</a></p>
+            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true"> 38</span>  export async function makeBackup(source, destination) {
+<span class="line-no" aria-hidden="true"> 39</span>    const temp = await mkdtemp(join(tmpdir(),&#39;inventoryops-backup-&#39;));
+<span class="line-no" aria-hidden="true"> 40</span>    const snapshot = join(temp,&#39;snapshot.sqlite&#39;);
+<span class="line-no" aria-hidden="true"> 41</span>    const target = resolve(destination);
+<span class="line-no" aria-hidden="true"> 42</span>    let copied = false;
+<span class="line-no" aria-hidden="true"> 43</span>    try {
+<span class="line-no" aria-hidden="true"> 44</span>      const db = readOnly(source);
+<span class="line-no" aria-hidden="true"> 45</span>      try { await backup(db,snapshot); } finally { db.close(); }
+<span class="line-no" aria-hidden="true"> 46</span>      const check = readOnly(snapshot);
+<span class="line-no" aria-hidden="true"> 47</span>      try { validate(check); } finally { check.close(); }
+<span class="line-no" aria-hidden="true"> 48</span>      await copyFile(snapshot,target,constants.COPYFILE_EXCL);
+<span class="line-no" aria-hidden="true"> 49</span>      copied = true;
+<span class="line-no" aria-hidden="true"> 50</span>      await writeFile(target+&#39;.sha256&#39;, await sha256(snapshot) + &#39;\n&#39;, { flag:&#39;wx&#39;, mode:0o600 });
+<span class="line-no" aria-hidden="true"> 51</span>    } catch (error) {
+<span class="line-no" aria-hidden="true"> 52</span>      if (copied) await rm(target,{force:true});
+<span class="line-no" aria-hidden="true"> 53</span>      throw error;
+<span class="line-no" aria-hidden="true"> 54</span>    } finally {
+<span class="line-no" aria-hidden="true"> 55</span>      await rm(temp,{recursive:true,force:true});
+<span class="line-no" aria-hidden="true"> 56</span>    }
+<span class="line-no" aria-hidden="true"> 57</span>  }</code></pre></details>
+          </article>
+          <article class="source" id="src-validation" tabindex="-1">
+            <h3>Integridad, conciliación y transferencias</h3>
+            <p><code>backup.mjs:21</code> · <a href="../backup.mjs">Abrir archivo original</a></p>
+            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true"> 21</span>  export function validate(db) {
+<span class="line-no" aria-hidden="true"> 22</span>    if (one(db,&#39;PRAGMA user_version&#39;).user_version !== 1 ||
+<span class="line-no" aria-hidden="true"> 23</span>        one(db,&#39;PRAGMA integrity_check&#39;).integrity_check !== &#39;ok&#39; ||
+<span class="line-no" aria-hidden="true"> 24</span>        all(db,&#39;PRAGMA foreign_key_check&#39;).length ||
+<span class="line-no" aria-hidden="true"> 25</span>        one(db,`SELECT 1 FROM (
+<span class="line-no" aria-hidden="true"> 26</span>          SELECT balance, SUM(delta) OVER (PARTITION BY product,location ORDER BY id) AS calculated FROM ledger
+<span class="line-no" aria-hidden="true"> 27</span>        ) WHERE balance&lt;&gt;calculated LIMIT 1`) ||
+<span class="line-no" aria-hidden="true"> 28</span>        one(db,`SELECT 1 FROM order_lines ol LEFT JOIN ledger l ON l.order_line=ol.id
+<span class="line-no" aria-hidden="true"> 29</span>          GROUP BY ol.id HAVING ol.received&lt;&gt;COALESCE(SUM(l.delta),0) LIMIT 1`) ||
+<span class="line-no" aria-hidden="true"> 30</span>        one(db,`SELECT 1 FROM operations o LEFT JOIN ledger l ON l.operation=o.id
+<span class="line-no" aria-hidden="true"> 31</span>          WHERE o.action=&#39;transfer&#39; GROUP BY o.id
+<span class="line-no" aria-hidden="true"> 32</span>          HAVING COUNT(l.id)&lt;&gt;2 OR SUM(l.delta)&lt;&gt;0 OR MIN(l.delta)&gt;=0 OR COUNT(DISTINCT l.product)&lt;&gt;1
+<span class="line-no" aria-hidden="true"> 33</span>            OR COUNT(DISTINCT l.location)&lt;&gt;2 LIMIT 1`)) {
+<span class="line-no" aria-hidden="true"> 34</span>      throw new Error(&#39;La base no pasó las verificaciones de esquema, integridad o conciliación.&#39;);
+<span class="line-no" aria-hidden="true"> 35</span>    }
+<span class="line-no" aria-hidden="true"> 36</span>  }</code></pre></details>
+          </article>
+          <article class="source" id="src-verify" tabindex="-1">
+            <h3>Verificación de huella sobre copia temporal</h3>
+            <p><code>backup.mjs:59</code> · <a href="../backup.mjs">Abrir archivo original</a></p>
+            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true"> 59</span>  async function withVerifiedBackup(source, work) {
+<span class="line-no" aria-hidden="true"> 60</span>    const temp = await mkdtemp(join(tmpdir(),&#39;inventoryops-verify-&#39;));
+<span class="line-no" aria-hidden="true"> 61</span>    try {
+<span class="line-no" aria-hidden="true"> 62</span>      const expected = (await readFile(source+&#39;.sha256&#39;,&#39;utf8&#39;)).trim();
+<span class="line-no" aria-hidden="true"> 63</span>      const snapshot = join(temp,&#39;snapshot.sqlite&#39;);
+<span class="line-no" aria-hidden="true"> 64</span>      await copyFile(source,snapshot,constants.COPYFILE_EXCL);
+<span class="line-no" aria-hidden="true"> 65</span>      if (!/^[a-f0-9]{64}$/.test(expected) || await sha256(snapshot) !== expected) throw new Error(&#39;La huella del respaldo no coincide.&#39;);
+<span class="line-no" aria-hidden="true"> 66</span>      const check = readOnly(snapshot);
+<span class="line-no" aria-hidden="true"> 67</span>      try { validate(check); } finally { check.close(); }
+<span class="line-no" aria-hidden="true"> 68</span>      if (work) await work(snapshot);
+<span class="line-no" aria-hidden="true"> 69</span>    } finally {
+<span class="line-no" aria-hidden="true"> 70</span>      await rm(temp,{recursive:true,force:true});
+<span class="line-no" aria-hidden="true"> 71</span>    }
+<span class="line-no" aria-hidden="true"> 72</span>  }
+<span class="line-no" aria-hidden="true"> 73</span>
+<span class="line-no" aria-hidden="true"> 74</span>  export async function verifyBackup(source) {
+<span class="line-no" aria-hidden="true"> 75</span>    await withVerifiedBackup(source);
+<span class="line-no" aria-hidden="true"> 76</span>  }</code></pre></details>
+          </article>
+          <article class="source" id="src-restore" tabindex="-1">
+            <h3>Restauración y revocación de sesiones</h3>
+            <p><code>backup.mjs:78</code> · <a href="../backup.mjs">Abrir archivo original</a></p>
+            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true"> 78</span>  export async function restore(source, destination) {
+<span class="line-no" aria-hidden="true"> 79</span>    const target = resolve(destination);
+<span class="line-no" aria-hidden="true"> 80</span>    await withVerifiedBackup(source, async snapshot=&gt;{
+<span class="line-no" aria-hidden="true"> 81</span>      for (const suffix of [&#39;-wal&#39;,&#39;-shm&#39;,&#39;-journal&#39;]) {
+<span class="line-no" aria-hidden="true"> 82</span>        try {
+<span class="line-no" aria-hidden="true"> 83</span>          await lstat(target+suffix);
+<span class="line-no" aria-hidden="true"> 84</span>          throw new Error(&#39;Ya existen archivos auxiliares para el destino.&#39;);
+<span class="line-no" aria-hidden="true"> 85</span>        } catch (error) { if (error.code !== &#39;ENOENT&#39;) throw error; }
+<span class="line-no" aria-hidden="true"> 86</span>      }
+<span class="line-no" aria-hidden="true"> 87</span>      // Publish a closed, self-contained snapshot with sessions revoked.
+<span class="line-no" aria-hidden="true"> 88</span>      const reopened = new DatabaseSync(snapshot);
+<span class="line-no" aria-hidden="true"> 89</span>      try {
+<span class="line-no" aria-hidden="true"> 90</span>        reopened.exec(&#39;PRAGMA trusted_schema=OFF; PRAGMA journal_mode=DELETE; DELETE FROM sessions&#39;);
+<span class="line-no" aria-hidden="true"> 91</span>      } finally { reopened.close(); }
+<span class="line-no" aria-hidden="true"> 92</span>      await copyFile(snapshot,target,constants.COPYFILE_EXCL);
+<span class="line-no" aria-hidden="true"> 93</span>    });
+<span class="line-no" aria-hidden="true"> 94</span>  }</code></pre></details>
+          </article>
+          <article class="source" id="src-test-transfer" tabindex="-1">
+            <h3>Prueba de transferencia y saldo negativo</h3>
+            <p><code>test/inventory.test.mjs:32</code> · <a href="../test/inventory.test.mjs">Abrir archivo original</a></p>
+            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true"> 32</span>  test(&#39;transfers are atomic, balances never go negative, and ledger rows stay immutable&#39;,t=&gt;{
+<span class="line-no" aria-hidden="true"> 33</span>    const { db, product, source, target, move } = fixture(t);
+<span class="line-no" aria-hidden="true"> 34</span>    move(&#39;in&#39;,&#39;15.125&#39;);
+<span class="line-no" aria-hidden="true"> 35</span>    move(&#39;transfer&#39;,&#39;3.125&#39;,{ destination:target });
+<span class="line-no" aria-hidden="true"> 36</span>    assert.equal(balance(db,product,source).balance,12000);</code></pre></details>
+          </article>
+          <article class="source" id="src-test-count" tabindex="-1">
+            <h3>Prueba de conciliación y versión</h3>
+            <p><code>test/inventory.test.mjs:52</code> · <a href="../test/inventory.test.mjs">Abrir archivo original</a></p>
+            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true"> 52</span>  test(&#39;counts compare version including zero deltas and retain registered and counted quantities&#39;,t=&gt;{
+<span class="line-no" aria-hidden="true"> 53</span>    const { db, product, source, move } = fixture(t);
+<span class="line-no" aria-hidden="true"> 54</span>    const open = balance(db,product,source);
+<span class="line-no" aria-hidden="true"> 55</span>    move(&#39;in&#39;,&#39;9&#39;);
+<span class="line-no" aria-hidden="true"> 56</span>    assert.throws(()=&gt;move(&#39;count&#39;,&#39;7&#39;,{version:open.version}),/saldo cambió/);
+<span class="line-no" aria-hidden="true"> 57</span>    move(&#39;count&#39;,&#39;7&#39;,{version:balance(db,product,source).version});
+<span class="line-no" aria-hidden="true"> 58</span>    const row = one(db,&#39;SELECT * FROM history WHERE action=?&#39;,&#39;count&#39;);
+<span class="line-no" aria-hidden="true"> 59</span>    assert.deepEqual([row.prior,row.counted,row.delta,row.balance],[9000,7000,-2000,7000]);</code></pre></details>
+          </article>
+          <article class="source" id="src-test-receive" tabindex="-1">
+            <h3>Prueba de compra, recepción y repetición</h3>
+            <p><code>test/inventory.test.mjs:65</code> · <a href="../test/inventory.test.mjs">Abrir archivo original</a></p>
+            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true"> 65</span>  test(&#39;a purchase affects stock only on receipt and a duplicate delivery cannot post again&#39;,t=&gt;{
+<span class="line-no" aria-hidden="true"> 66</span>    const { db, actor, product, supplier, source, apply } = fixture(t);
+<span class="line-no" aria-hidden="true"> 67</span>    const id = apply(&#39;order&#39;,{supplier,location:source,lines:[{product,quantity:&#39;30&#39;}]});
+<span class="line-no" aria-hidden="true"> 68</span>    const line = one(db,&#39;SELECT id FROM order_lines WHERE order_id=?&#39;,id).id;
+<span class="line-no" aria-hidden="true"> 69</span>    assert.equal(balance(db,product,source).balance,0);
+<span class="line-no" aria-hidden="true"> 70</span>    const input = { request:key(),line,quantity:&#39;12.345&#39;,note:&#39;Remisión sintética&#39; };
+<span class="line-no" aria-hidden="true"> 71</span>    assert.equal(mutate(db,actor,&#39;receive&#39;,input).repeated,false);
+<span class="line-no" aria-hidden="true"> 72</span>    assert.equal(mutate(db,actor,&#39;receive&#39;,input).repeated,true);
+<span class="line-no" aria-hidden="true"> 73</span>    assert.throws(()=&gt;mutate(db,actor,&#39;receive&#39;,{...input,quantity:&#39;15&#39;}),/identificador/);
+<span class="line-no" aria-hidden="true"> 74</span>    assert.throws(()=&gt;mutate(db,actor,&#39;receive&#39;,{...input,request:key()}),/referencia de entrega/);
+<span class="line-no" aria-hidden="true"> 75</span>    assert.equal(balance(db,product,source).balance,12345);
+<span class="line-no" aria-hidden="true"> 76</span>    assert.throws(()=&gt;apply(&#39;receive&#39;,{line,quantity:&#39;18&#39;,note:&#39;segunda&#39;}),/supera/);
+<span class="line-no" aria-hidden="true"> 77</span>    assert.equal(one(db,&#39;SELECT received FROM order_lines WHERE id=?&#39;,line).received,12345);
+<span class="line-no" aria-hidden="true"> 78</span>    apply(&#39;close&#39;,{ id,note:&#39;Proveedor canceló saldo&#39; });
+<span class="line-no" aria-hidden="true"> 79</span>    assert.throws(()=&gt;apply(&#39;receive&#39;,{line,quantity:&#39;1&#39;,note:&#39;posterior&#39;}),/orden abierta/);
+<span class="line-no" aria-hidden="true"> 80</span>    assert.equal(analyze(db)[0].pending,0);
+<span class="line-no" aria-hidden="true"> 81</span>  });</code></pre></details>
+          </article>
+          <article class="source" id="src-test-plan" tabindex="-1">
+            <h3>Prueba numérica de compra sugerida</h3>
+            <p><code>test/inventory.test.mjs:83</code> · <a href="../test/inventory.test.mjs">Abrir archivo original</a></p>
+            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true"> 83</span>  test(&#39;replenishment separates timely and overdue orders and excludes transfers from demand&#39;,t=&gt;{
+<span class="line-no" aria-hidden="true"> 84</span>    const { db, product, supplier, source, target, move, apply } = fixture(t);
+<span class="line-no" aria-hidden="true"> 85</span>    const current = new Date();
+<span class="line-no" aria-hidden="true"> 86</span>    move(&#39;in&#39;,&#39;82&#39;,{},offset(current,-95).toISOString());
+<span class="line-no" aria-hidden="true"> 87</span>    for (let i=28;i&gt;0;i--) move(&#39;out&#39;,&#39;2&#39;,{},offset(current,-i).toISOString());
+<span class="line-no" aria-hidden="true"> 88</span>    move(&#39;transfer&#39;,&#39;21&#39;,{destination:target},offset(current,-1).toISOString());
+<span class="line-no" aria-hidden="true"> 89</span>    apply(&#39;order&#39;,{supplier,location:source,due:day(offset(current,2)),lines:[{product,quantity:&#39;2&#39;}]});
+<span class="line-no" aria-hidden="true"> 90</span>    const late = apply(&#39;order&#39;,{supplier,location:source,lines:[{product,quantity:&#39;18&#39;}]});
+<span class="line-no" aria-hidden="true"> 91</span>    run(db,&#39;UPDATE orders SET due=? WHERE id=?&#39;,day(offset(current,-2)),late);
+<span class="line-no" aria-hidden="true"> 92</span>    const row = analyze(db,source,current)[0];
+<span class="line-no" aria-hidden="true"> 93</span>    assert.deepEqual([row.days,row.demand,row.stock,row.safety,row.reorder,row.pending,row.timely,row.overdue,row.target,row.suggestion],
+<span class="line-no" aria-hidden="true"> 94</span>      [90,56000,5000,0,14000,20000,2000,18000,42000,35000]);
+<span class="line-no" aria-hidden="true"> 95</span>    assert.equal(row.abc,&#39;A&#39;);
+<span class="line-no" aria-hidden="true"> 96</span>    assert(row.risk);
+<span class="line-no" aria-hidden="true"> 97</span>    assert(row.turnover &gt; 0);
+<span class="line-no" aria-hidden="true"> 98</span>  });</code></pre></details>
+          </article>
+          <article class="source" id="src-test-http" tabindex="-1">
+            <h3>Integración HTTP del producto</h3>
+            <p><code>test/http.test.mjs:14</code> · <a href="../test/http.test.mjs">Abrir archivo original</a></p>
+            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true"> 14</span>  test(&#39;HTTP journey, roles, request validation, CSV and verified recovery&#39;,async t=&gt;{
+<span class="line-no" aria-hidden="true"> 15</span>    const directory = await mkdtemp(join(tmpdir(),&#39;inventoryops-test-&#39;));
+<span class="line-no" aria-hidden="true"> 16</span>    const file = join(directory,&#39;local.sqlite&#39;);</code></pre></details>
+          </article>
+          <article class="source" id="src-test-backup" tabindex="-1">
+            <h3>Prueba de la CLI de verificación</h3>
+            <p><code>test/backup.test.mjs:12</code> · <a href="../test/backup.test.mjs">Abrir archivo original</a></p>
+            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true"> 12</span>  test(&#39;backup CLI checks a snapshot without changing it and catches an incomplete transfer&#39;,async t=&gt;{
+<span class="line-no" aria-hidden="true"> 13</span>    const directory = await mkdtemp(join(tmpdir(),&#39;inventoryops-backup-test-&#39;));
+<span class="line-no" aria-hidden="true"> 14</span>    const source = join(directory,&#39;source.sqlite&#39;);</code></pre></details>
+          </article>
+        </div>
+        <!-- fuentes:fin -->
+      </section>
+      <footer><a href="#inicio">Volver al inicio</a></footer>
+    </main>
+  </div>
+</body>
+</html>

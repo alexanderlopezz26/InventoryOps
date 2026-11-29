@@ -9,7 +9,7 @@ import { seedDemo } from './demo.mjs';
 import { login, page } from './views.mjs';
 import { makeBackup, restore, verifyBackup } from './backup.mjs';
 
-const pages = new Set(['/','/catalogo','/existencias','/movimientos','/compras','/conteos','/analisis','/datos','/admin']);
+const pages = new Set(['/','/catalogo','/existencias','/movimientos','/compras','/conteos','/analisis','/planificacion','/datos','/admin']);
 const destination = {
   master:'/catalogo', product:'/catalogo', move:'/movimientos', order:'/compras', receive:'/compras',
   close:'/compras', import:'/datos', user:'/admin', 'user-status':'/admin', 'user-password':'/admin'
