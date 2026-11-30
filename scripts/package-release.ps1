@@ -34,7 +34,7 @@ if ((Test-Path -LiteralPath $zip) -or (Test-Path -LiteralPath "$zip.sha256")) {
 $temporary = Join-Path $output ('.inventoryops-'+[guid]::NewGuid().ToString('N')+'.zip')
 $prefix = 'InventoryOps/'
 try {
-  git -C $root archive --format=zip "--prefix=$prefix" "--output=$temporary" $commit
+  git -C $root -c core.autocrlf=false archive --format=zip "--prefix=$prefix" "--output=$temporary" $commit
   if ($LASTEXITCODE -ne 0) { throw 'No se pudo generar el ZIP.' }
   $archive = [IO.Compression.ZipFile]::OpenRead($temporary)
   try {
