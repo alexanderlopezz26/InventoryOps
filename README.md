@@ -61,7 +61,7 @@ Los resultados dependen del historial local y de los pedidos que siguen abiertos
 
 En **Cómo se calcula la compra** puedes revisar qué activó la recomendación y cuánto se necesita antes de aplicar la capacidad. El stock de seguridad es un margen estimado a partir de salidas registradas. La incertidumbre del proveedor, la demanda perdida por desabasto y la capacidad compartida quedan fuera del cálculo.
 
-Introduce **7** en **Demora adicional de una nueva compra** para comparar el primer faltante y el mayor déficit al cierre antes de la llegada nominal y retrasada. Cambia la demanda relativa para repetir el análisis con otro supuesto de consumo. La fecha y cantidad del formulario de compra siguen siendo las de la propuesta nominal. El [experimento reproducible](docs/REVIEW_HANDOFF.md#resultados-experimentales) documenta la diferencia entre demanda sintética y salidas observadas.
+Introduce **7** en **Demora adicional de una nueva compra** para comparar el primer faltante y el mayor déficit al cierre antes de la llegada nominal y retrasada. Cambia la demanda relativa para repetir el análisis con otro supuesto de consumo. La fecha y cantidad del formulario de compra siguen siendo las de la propuesta nominal. El [experimento reproducible](docs/DEMAND_UNCERTAINTY.md) documenta la diferencia entre demanda sintética y salidas observadas.
 
 ### Comparar compras conjuntas
 

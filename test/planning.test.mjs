@@ -72,6 +72,29 @@ test('delay extends exposure without changing the nominal purchase or blaming ar
   assert.deepEqual(projectPlan({...inputs,history:[]},assumptions,date,1).sensitivity.map(row=>row.peakDeficit),[null,null]);
 });
 
+test('due-day receipts cannot erase an earlier deficit and overdue receipts stay excluded',()=>{
+  const date = new Date('2026-01-01T12:00:00Z');
+  const inputs = {
+    history:Array(28).fill(1000),stock:0,minimum:0,
+    orders:[{due:'2025-12-31',quantity:18000},{due:'2026-01-03',quantity:5000}]
+  };
+  const assumptions = { lead:2,coverage:1,percent:100,capacity:10000 };
+  const baseline = projectPlan(inputs,assumptions,date);
+  const { sensitivity,...nominal } = projectPlan(inputs,assumptions,date,1);
+  assert.deepEqual(nominal,baseline);
+  assert.equal(nominal.overdue,18000);
+  assert.equal(nominal.timely,5000);
+  assert.deepEqual(nominal.timeline.slice(0,3).map(row=>row.close),[-1000,-2000,2000]);
+  assert.deepEqual(sensitivity,[
+    {due:'2026-01-03',firstShortage:'2026-01-01',peakDeficit:2000},
+    {due:'2026-01-04',firstShortage:'2026-01-01',peakDeficit:2000}
+  ]);
+  const withoutDemand = projectPlan(inputs,{...assumptions,percent:0},date,30);
+  assert.equal(withoutDemand.rate,0);
+  assert.equal(withoutDemand.safety,0);
+  assert.deepEqual(withoutDemand.sensitivity.map(row=>[row.firstShortage,row.peakDeficit]),[[null,0],[null,0]]);
+});
+
 test('a newly used location only has history from its first movement',t=>{
   const db = open(':memory:');
   t.after(()=>db.close());

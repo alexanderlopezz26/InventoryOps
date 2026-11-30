@@ -5,6 +5,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { open, all, one, run } from '../inventory.mjs';
+import { loadPlan } from '../planning.mjs';
 import { server } from '../app.mjs';
 import { makeBackup, restore } from '../backup.mjs';
 
@@ -85,10 +86,18 @@ test('HTTP journey, roles, request validation, CSV and verified recovery',async 
   assert.doesNotMatch(noCapacity,/Revisar propuesta de compra/);
   const proposed = planHtml.match(/href="([^"]+)">Revisar propuesta de compra/);
   assert(proposed,'El escenario de alta demanda debe ofrecer una propuesta.');
-  const delayed = await (await get(planPath+'&delay=7')).text();
-  assert(delayed.includes('Sensibilidad a una demora'));
-  assert(delayed.includes(proposed[0]));
-  assert((await (await get(planPath+'&delay=31')).text()).includes('Demora adicional debe estar entre 1 y 30'));
+  const planningState = () => ['operations','ledger','orders','order_lines']
+    .map(table=>all(db,`SELECT * FROM ${table} ORDER BY id`));
+  const beforeDelay = planningState();
+  for (const days of [1,7,30]) {
+    const delayed = await (await get(planPath+'&delay='+days)).text();
+    assert(delayed.includes('Sensibilidad a una demora'));
+    assert(delayed.includes(proposed[0]));
+  }
+  for (const invalid of ['0','31','1.5']) {
+    assert((await (await get(planPath+'&delay='+invalid)).text()).includes('Demora adicional debe estar entre 1 y 30'));
+  }
+  assert.deepEqual(planningState(),beforeDelay);
   const proposal = proposed[1].replaceAll('&amp;','&');
   const proposalPage = await (await get(proposal)).text();
   assert.match(proposalPage,/Nueva orden de compra/);
@@ -113,12 +122,26 @@ test('HTTP journey, roles, request validation, CSV and verified recovery',async 
   assert.equal(confirmedLine.received,0);
   assert.equal(one(db,'SELECT due FROM orders WHERE id=?',confirmedId).due,proposedFields.get('entrega'));
   assert.equal(one(db,'SELECT balance FROM stock WHERE product=3 AND location=1').balance,stockBeforeProposal);
+  const planUrl = new URL(planPath,base);
+  const planningDate = new Date();
+  const purchaseDay = proposedFields.get('entrega');
+  const beforePartial = loadPlan(db,3,1,planUrl.searchParams,planningDate);
   const partialPlan = await post('/receive',{
     ...await form(confirmedPath,'receive'),order:confirmedId,line:confirmedLine.id,quantity:'1',note:'Recepción sintética de la propuesta'
   });
   assert.equal(partialPlan.status,303);
   assert.equal(one(db,'SELECT received FROM order_lines WHERE id=?',confirmedLine.id).received,1000);
   assert.equal(one(db,'SELECT balance FROM stock WHERE product=3 AND location=1').balance,stockBeforeProposal+1000);
+  const afterPartialState = planningState();
+  const afterPartial = loadPlan(db,3,1,planUrl.searchParams,planningDate);
+  const incomingOnPurchaseDay = plan=>plan.timeline.find(row=>row.date === purchaseDay).incoming;
+  assert.equal(incomingOnPurchaseDay(afterPartial),incomingOnPurchaseDay(beforePartial)-1000);
+  assert.equal(afterPartial.position,beforePartial.position);
+  planUrl.searchParams.set('delay','30');
+  const { sensitivity,...nominalAfterPartial } = loadPlan(db,3,1,planUrl.searchParams,planningDate);
+  assert.equal(sensitivity.length,2);
+  assert.deepEqual(nominalAfterPartial,afterPartial);
+  assert.deepEqual(planningState(),afterPartialState);
 
   const order = await post('/order',[
     ...Object.entries(await form('/compras?nueva=1','order')),
