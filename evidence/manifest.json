@@ -1,0 +1,104 @@
+{
+  "product": "InventoryOps",
+  "version": "1.2.0",
+  "tag": "v1.2.0",
+  "baseline": "edac0e9",
+  "verifiedImplementation": "5422536a1c1f7f67dfb066277283a96a5ac67ebb",
+  "orchestrator": {
+    "name": "DevelopAnything",
+    "version": "1.0.0-rc.9",
+    "skillSha256": "7dd5ae1306ba935a9f9b17a5f53d5fe8a46e4629fa3a8ecfde0aad07b769d9b5"
+  },
+  "environment": {
+    "os": "Windows",
+    "node": "24.22.3",
+    "fixture": "synthetic",
+    "browser": "Microsoft Edge"
+  },
+  "checks": {
+    "test": {
+      "command": "node --disable-warning=ExperimentalWarning --test",
+      "baselinePassed": 9,
+      "releasePassed": 14,
+      "failed": 0
+    },
+    "browser": {
+      "command": "node scripts/browser-smoke.mjs <browser> <temporary-evidence-directory>",
+      "widths": [
+        1280,
+        390
+      ]
+    },
+    "compatibility": {
+      "command": "node --disable-warning=ExperimentalWarning scripts/compat-smoke.mjs <v1.1.0-directory>",
+      "schema": 1,
+      "tablesCompared": 11
+    },
+    "architecture": {
+      "file": "docs/arquitectura.html",
+      "sourceManifest": "docs/fuentes.sha256.json",
+      "command": "node docs/verificar-arquitectura.mjs",
+      "files": 13,
+      "fragments": 62,
+      "links": 172
+    }
+  },
+  "benchmark": {
+    "command": "node --disable-warning=ExperimentalWarning scripts/benchmark.mjs",
+    "sku": 200,
+    "movements": 4000,
+    "storage": "SQLite en memoria",
+    "baselineMs": {
+      "write": 2107,
+      "analyze": 92
+    },
+    "candidateMs": {
+      "write": 737,
+      "analyze": 45
+    },
+    "interpretation": "Una ejecución por versión bajo carga ambiental variable. No demuestra una mejora de rendimiento."
+  },
+  "distribution": {
+    "zip": "InventoryOps-v1.2.0-VALIDATION.zip",
+    "checksum": "SHA-256 separado",
+    "remote": "Bloqueado por HTTP 404 en la comprobación autenticada del repositorio"
+  },
+  "screenshots": [
+    {
+      "file": "evidence/screenshots/01-resumen.png",
+      "sha256": "258f08378abfd854cf70cc6e917e97f9a6ec7c1ab7735652be017c872b64d24b",
+      "width": 1280,
+      "height": 850
+    },
+    {
+      "file": "evidence/screenshots/02-escenario.png",
+      "sha256": "3181c681d612bc33bdcf733117e60bc6c75b03c55791255f45757c245ff62762",
+      "width": 1280,
+      "height": 1050
+    },
+    {
+      "file": "evidence/screenshots/03-proyeccion.png",
+      "sha256": "56cd676c96fb864bf362b5601c3640a63f09878f62008a4c94c52f0424f0d452",
+      "width": 1280,
+      "height": 1050
+    },
+    {
+      "file": "evidence/screenshots/04-propuesta.png",
+      "sha256": "3840323cc00f9273578de44f70a8aeb47bf904cd1dfe8d8affc7a4e0e560aa5d",
+      "width": 1280,
+      "height": 1050
+    },
+    {
+      "file": "evidence/screenshots/05-validacion.png",
+      "sha256": "9ee7de95adb7fe71e57c7677b032d8433195893a0ddea99588c25967c215f858",
+      "width": 1280,
+      "height": 1050
+    },
+    {
+      "file": "evidence/screenshots/06-arquitectura.png",
+      "sha256": "873c7ebcaa428f2feff82fa22800fee71f1c6eb3f8b8cd694f3b028a2c302e33",
+      "width": 1280,
+      "height": 850
+    }
+  ]
+}
