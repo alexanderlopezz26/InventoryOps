@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 
-const version = '1.2.0';
+const version = '1.3.0';
 const root = new URL('../',import.meta.url);
 const document = new URL('./arquitectura.html',import.meta.url);
 const manifest = new URL('./fuentes.sha256.json',import.meta.url);
@@ -47,6 +47,10 @@ const references = [
   ['plan-sba','Demanda intermitente con Croston-SBA','planning.mjs',13,17,'export function intermittentRate('],
   ['plan-project','Proyección por día y límite de capacidad','planning.mjs',89,25,'const timeline ='],
   ['plan-test','Prueba de aislamiento temporal','test/planning.test.mjs',6,10,"test('rolling forecasts"],
+  ['portfolio-ui','Formulario y comparación de presupuestos','views.mjs',108,19,'function portfolioPage('],
+  ['portfolio-load','Instantánea de propuestas por ubicación','portfolio.mjs',41,32,'export function loadPortfolio('],
+  ['portfolio-select','Heurística por fecha y selección exacta','portfolio.mjs',10,30,'export function compareBudget('],
+  ['portfolio-test','Contraejemplo de la heurística por fecha','test/portfolio.test.mjs',7,8,"test('exact selection"],
   ['history','Alcance y paginación del historial','reports.mjs',11,26,'export function historyScope('],
   ['csv','Representación segura en exportación CSV','reports.mjs',184,7,'export function csv('],
   ['import-confirm','Vista previa y confirmación de un CSV','app.mjs',207,21,"action === 'import'"],

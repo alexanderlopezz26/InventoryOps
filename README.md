@@ -4,7 +4,7 @@ Aplicación local en español para registrar existencias, conciliar almacenes y 
 
 El servidor y las vistas usan JavaScript con Node.js y el módulo integrado `node:sqlite`. La interfaz combina HTML, CSS y JavaScript nativo.
 
-Versión de entrega `v1.2.0`, con pulido de planificación en la rama principal. Abre bases y respaldos de `v1.1.0` con el mismo esquema SQLite.
+Versión `1.3.0` en la rama principal. La compra conjunta usa el mismo esquema SQLite que las entregas anteriores.
 
 ## Inicio rápido
 
@@ -20,6 +20,8 @@ Versión de entrega `v1.2.0`, con pulido de planificación en la rama principal.
 3. Abre [InventoryOps local](http://127.0.0.1:4310). Crea el primer administrador con una contraseña de al menos 14 caracteres. Marca **Cargar datos sintéticos** para practicar. La configuración inicial se registra una vez por base de datos.
 
 El arranque no requiere npm, compilación, descargas de dependencias, claves de terceros ni cuentas externas. Para detener el servidor, usa Ctrl+C. La ruta predeterminada es `data/inventory.sqlite`. El directorio se crea cuando hace falta.
+
+El mínimo soportado por el proyecto es Node.js 24.22.3. Para instalar en otra máquina, usa el parche mantenido más reciente de Node 24 LTS. Esta entrega se verificó en Windows x64 con 24.22.3 y SQLite 3.54.1. Node distribuye binarios para Linux, cuya ejecución queda pendiente de prueba en este proyecto. [Binarios oficiales de Node 24](https://nodejs.org/en/download/archive/v24)
 
 ## Operación
 
@@ -58,6 +60,12 @@ Usa `INVENTORY_PORT` para elegir otro puerto. Abre siempre la dirección `127.0.
 Los resultados dependen del historial local y de los pedidos que siguen abiertos. Con menos de 28 días completos desde el primer movimiento del ámbito, el cálculo usa el mínimo manual. Las recepciones vencidas se muestran aparte. Los datos de demostración sirven para practicar, y los errores históricos por SKU sirven para comparar métodos en ese historial.
 
 En **Cómo se calcula la compra** puedes revisar qué activó la recomendación y cuánto se necesita antes de aplicar la capacidad. El stock de seguridad es un margen estimado a partir de salidas registradas. La incertidumbre del proveedor, la demanda perdida por desabasto y la capacidad compartida quedan fuera del cálculo.
+
+### Comparar compras conjuntas
+
+En **Planificación → Comparar compras conjuntas**, selecciona una ubicación y de 2 a 12 productos. Con los datos sintéticos, elige **B-02**, **EMP-001**, **PRO-001** y **PRO-002**, con presupuestos **0** y **2000**. El segundo escenario incluye dos lotes por **1680** a costo de referencia. En esta ubicación se usan los mínimos manuales para estos SKU por falta de historial.
+
+La comparación reutiliza la propuesta por producto y muestra la selección por fecha frente a la búsqueda exacta bajo el presupuesto. Cada propuesta entra completa o queda fuera. Filas sin costo positivo se excluyen del cálculo monetario, y los resultados sirven para revisar las compras con el proveedor.
 
 ### CSV propio
 
@@ -110,7 +118,7 @@ La comprobación de huella presupone un respaldo de procedencia confiable y una 
 
 `node --disable-warning=ExperimentalWarning --test` ejecuta pruebas unitarias e integración contra una conexión de loopback y una base sintética. Para repetir la prueba de navegador con Chromium o Edge ya instalado, ejecuta `node scripts/browser-smoke.mjs <ruta-al-ejecutable>` desde la raíz. Usa un perfil temporal.
 
-Consulta el [atlas navegable sin conexión](docs/arquitectura.html), las [decisiones de arquitectura](ARCHITECTURE.md) y la [evaluación final](DEVELOPANYTHING_EVALUATION_FINAL.md). Las [capturas sintéticas](evidence/screenshots) y el [manifiesto de evidencia](evidence/manifest.json) acompañan la entrega. El ZIP puede extraerse y usarse directamente con el runtime de Node ya instalado. Su huella SHA-256 se distribuye en un archivo separado.
+Consulta el [atlas navegable sin conexión](docs/arquitectura.html), las [decisiones de arquitectura](ARCHITECTURE.md) y la [evaluación histórica de v1.2.0](DEVELOPANYTHING_EVALUATION_FINAL.md). Las [capturas sintéticas](evidence/screenshots) y el [manifiesto de evidencia](evidence/manifest.json) corresponden a esa entrega.
 
 ## Aprendizajes técnicos
 

@@ -1,19 +1,21 @@
 {
-  "version": "1.2.0",
+  "version": "1.3.0",
   "lineEndings": "LF",
   "files": {
-    "package.json": "af874f8636cfc53aff9a7a63593da4f6b4f2b7b60cce7892f925b2420a48109a",
+    "package.json": "496b6701b2ee85e5cc8a5007cc7c0d52d8c1f063c5e624329a1794902aaf2989",
     "app.mjs": "5dd11379550be57b1bccb2b1936d0bb0eaf1dd9d2231877fd2a2057eb136a1e6",
-    "views.mjs": "c8772d5670a2c43883e4944df01827b49a7ab398ae6ce67bdc09329ad870049f",
+    "views.mjs": "90677e3cc1ab6658c5fe28e22a82c9cb24cd4cd91534221b680cd9330c12f21e",
     "client.js": "75b8afdc1f4c5a175929782f99c81b03f9acff00c2210ba317f79af274d136c1",
     "inventory.mjs": "d466385e8699e6f6fef6d2c9483346606590d184dd201c20bd0a1c08a3b3879c",
-    "reports.mjs": "d6a46e1a4cd693af3458ac42162b7edd1f9fddb263edfd292154194d0742496b",
+    "reports.mjs": "71dab4673825e8a85b0ff367a36d68868d4853f6cc0c63859b1f33a54b2680c9",
     "planning.mjs": "64e6483573f300dac7b841a7b834373f73dad3a187c48ddce2b9bdb0cd607f1b",
     "test/planning.test.mjs": "9fcf16735032288a658731737290858dd41df579520c55a6dd4346b24da46c1d",
+    "portfolio.mjs": "48c67e55fd315dcc7bdc558571fcdcd65c8863a2ac4c197bcb100045048c832e",
+    "test/portfolio.test.mjs": "32cdfc2da3233ab4d702fde3cbe63c8da97b276b7ee152d6767a239c933728fd",
     "schema.sql": "9cf7894ee4ee2eef435f7689d75c4177991672ff825c5ad5cd7ef697ff72dfa4",
     "backup.mjs": "54c7039fe1b7a1f0b27ef3d8b61b8a887e5dde53242815f6c2ea911f21779d46",
     "test/inventory.test.mjs": "184e5862261399aeebf04aca4ee6c572461584c41381132675c18606689fafea",
-    "test/http.test.mjs": "09136160eb7c0e9eff5311d8f66adb552b8b13a34a35d5bbbeb9e7471daee33a",
+    "test/http.test.mjs": "efe8ae3e1eb76952c2bb30f9a6d9bc240af9b15d9e96dd09d2bc4e94a03ee9d4",
     "test/backup.test.mjs": "136d9c73ea6464748935911bc7c91fbae040de7a85a43c9d77899357b6e8286b"
   }
 }

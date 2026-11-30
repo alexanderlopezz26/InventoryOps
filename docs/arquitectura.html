@@ -125,7 +125,7 @@
 
     <main id="contenido">
       <header class="hero" id="inicio">
-        <div class="meta"><span>v1.2.0</span><span>Fuentes verificadas por SHA-256</span><span>Node.js 24 · SQLite</span></div>
+        <div class="meta"><span>v1.3.0</span><span>Fuentes verificadas por SHA-256</span><span>Node.js 24 · SQLite</span></div>
         <h1>Arquitectura de InventoryOps</h1>
         <p>Una orden registra un compromiso. Una recepción cambia existencias. El libro de movimientos conecta ambos hechos con la conciliación, la trazabilidad y la propuesta de reabastecimiento.</p>
         <div class="actions">
@@ -255,6 +255,7 @@ node --disable-warning=ExperimentalWarning app.mjs restore data/copia.sqlite dat
           <article class="card"><h3>Comparación temporal</h3><p>La media de 28 días es el baseline. Croston-SBA estima por separado tamaño e intervalo de salidas. Cuando aplica, ambas alternativas se puntúan en los mismos orígenes, con el plazo como horizonte. Cada corte entrena con días anteriores y se compara con la demanda acumulada posterior.</p><div class="refs"><a href="#src-plan-forecast">Evaluación temporal</a><a href="#src-plan-sba">SBA</a><a href="#src-plan-test">Oráculo numérico</a></div></article>
           <article class="card"><h3>Fechas y capacidad</h3><p>Los pedidos abiertos se aplican en su fecha. Las recepciones vencidas se excluyen del cálculo. El simulador identifica el primer faltante, limita la cantidad por espacio al recibir e identifica excesos posteriores como señales a revisar. Un enlace abre la orden con datos de la propuesta.</p><div class="refs"><a href="#src-plan-load">Lectura del ámbito</a><a href="#src-plan-project">Simulación y límite</a><a href="#src-purchase">Confirmación</a></div></article>
           <article class="card"><h3>Lectura de la recomendación</h3><p>La vista comparte con el cálculo las condiciones de reorden y faltante anticipado. El detalle de compra explica la posición en plazo, el objetivo, la necesidad antes de capacidad y el margen de seguridad.</p><div class="refs"><a href="#src-plan-project">Regla de compra</a><a href="#src-plan-ui">Vista del escenario</a></div></article>
+          <article class="card"><h3>Compra conjunta</h3><p>El formulario compara dos presupuestos sobre la misma instantánea de una ubicación. Cada SKU reutiliza el cálculo individual. El selector compara el orden por faltante con una enumeración exacta de lotes completos, usando costos enteros en centavos. El resultado queda disponible para revisión humana.</p><div class="refs"><a href="#src-portfolio-ui">Formulario</a><a href="#src-portfolio-load">Instantánea</a><a href="#src-portfolio-select">Selección</a><a href="#src-portfolio-test">Caso de prueba</a></div></article>
         </div>
       </section>
 
@@ -337,7 +338,7 @@ node --disable-warning=ExperimentalWarning --test</code></pre>
             <p><code>package.json:1</code> · <a href="../package.json">Abrir archivo original</a></p>
             <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true">  1</span>  {
 <span class="line-no" aria-hidden="true">  2</span>    &quot;name&quot;: &quot;inventoryops&quot;,
-<span class="line-no" aria-hidden="true">  3</span>    &quot;version&quot;: &quot;1.2.0&quot;,
+<span class="line-no" aria-hidden="true">  3</span>    &quot;version&quot;: &quot;1.3.0&quot;,
 <span class="line-no" aria-hidden="true">  4</span>    &quot;private&quot;: true,
 <span class="line-no" aria-hidden="true">  5</span>    &quot;type&quot;: &quot;module&quot;,
 <span class="line-no" aria-hidden="true">  6</span>    &quot;engines&quot;: { &quot;node&quot;: &quot;&gt;=24.22.3 &lt;25&quot; },
@@ -505,11 +506,11 @@ node --disable-warning=ExperimentalWarning --test</code></pre>
           </article>
           <article class="source" id="src-form" tabindex="-1">
             <h3>Formulario y campos de control</h3>
-            <p><code>views.mjs:201</code> · <a href="../views.mjs">Abrir archivo original</a></p>
-            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true">201</span>    const form = (action, content, submit, extra = &#39;&#39;) =&gt; `&lt;form method=&quot;post&quot; action=&quot;/${action}&quot; class=&quot;form-grid&quot; ${extra}&gt;
-<span class="line-no" aria-hidden="true">202</span>      ${hidden(&#39;csrf&#39;,csrf)}${hidden(&#39;request&#39;,draft(action).request ?? key())}${hidden(&#39;back&#39;,path)}${content}
-<span class="line-no" aria-hidden="true">203</span>      ${submit ? `&lt;div class=&quot;form-actions&quot;&gt;${button(submit)}&lt;/div&gt;` : &#39;&#39;}&lt;/form&gt;`;
-<span class="line-no" aria-hidden="true">204</span>    let content = &#39;&lt;p&gt;Selecciona una sección del menú.&lt;/p&gt;&#39;;</code></pre></details>
+            <p><code>views.mjs:247</code> · <a href="../views.mjs">Abrir archivo original</a></p>
+            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true">247</span>    const form = (action, content, submit, extra = &#39;&#39;) =&gt; `&lt;form method=&quot;post&quot; action=&quot;/${action}&quot; class=&quot;form-grid&quot; ${extra}&gt;
+<span class="line-no" aria-hidden="true">248</span>      ${hidden(&#39;csrf&#39;,csrf)}${hidden(&#39;request&#39;,draft(action).request ?? key())}${hidden(&#39;back&#39;,path)}${content}
+<span class="line-no" aria-hidden="true">249</span>      ${submit ? `&lt;div class=&quot;form-actions&quot;&gt;${button(submit)}&lt;/div&gt;` : &#39;&#39;}&lt;/form&gt;`;
+<span class="line-no" aria-hidden="true">250</span>    let content = &#39;&lt;p&gt;Selecciona una sección del menú.&lt;/p&gt;&#39;;</code></pre></details>
           </article>
           <article class="source" id="src-client" tabindex="-1">
             <h3>Comportamiento del formulario en el navegador</h3>
@@ -529,60 +530,60 @@ node --disable-warning=ExperimentalWarning --test</code></pre>
           </article>
           <article class="source" id="src-move-ui" tabindex="-1">
             <h3>Interfaz de movimientos</h3>
-            <p><code>views.mjs:252</code> · <a href="../views.mjs">Abrir archivo original</a></p>
-            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true">252</span>    if (path === &#39;/movimientos&#39;) {
-<span class="line-no" aria-hidden="true">253</span>      const input = draft(&#39;move&#39;);
-<span class="line-no" aria-hidden="true">254</span>      if (editor) content = panel(&#39;Registrar movimiento&#39;, form(&#39;move&#39;,
-<span class="line-no" aria-hidden="true">255</span>        select(&#39;Tipo de movimiento&#39;,&#39;kind&#39;,Object.entries(actionLabels).slice(0,7),input.kind ?? &#39;in&#39;) +
-<span class="line-no" aria-hidden="true">256</span>        select(&#39;Producto&#39;,&#39;product&#39;,productChoices(),input.product) + select(&#39;Ubicación&#39;,&#39;location&#39;,places(),input.location) +
-<span class="line-no" aria-hidden="true">257</span>        select(&#39;Destino de transferencia&#39;,&#39;destination&#39;,places(),input.destination,true) +
-<span class="line-no" aria-hidden="true">258</span>        field(&#39;Cantidad&#39;,&#39;quantity&#39;,input.quantity,qtyAttrs) + field(&#39;Motivo o referencia&#39;,&#39;note&#39;,input.note,&#39;required maxlength=&quot;240&quot;&#39;),
-<span class="line-no" aria-hidden="true">259</span>        &#39;Registrar movimiento&#39;,&#39;data-movement&#39;));
-<span class="line-no" aria-hidden="true">260</span>      else content = &#39;&#39;;</code></pre></details>
+            <p><code>views.mjs:298</code> · <a href="../views.mjs">Abrir archivo original</a></p>
+            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true">298</span>    if (path === &#39;/movimientos&#39;) {
+<span class="line-no" aria-hidden="true">299</span>      const input = draft(&#39;move&#39;);
+<span class="line-no" aria-hidden="true">300</span>      if (editor) content = panel(&#39;Registrar movimiento&#39;, form(&#39;move&#39;,
+<span class="line-no" aria-hidden="true">301</span>        select(&#39;Tipo de movimiento&#39;,&#39;kind&#39;,Object.entries(actionLabels).slice(0,7),input.kind ?? &#39;in&#39;) +
+<span class="line-no" aria-hidden="true">302</span>        select(&#39;Producto&#39;,&#39;product&#39;,productChoices(),input.product) + select(&#39;Ubicación&#39;,&#39;location&#39;,places(),input.location) +
+<span class="line-no" aria-hidden="true">303</span>        select(&#39;Destino de transferencia&#39;,&#39;destination&#39;,places(),input.destination,true) +
+<span class="line-no" aria-hidden="true">304</span>        field(&#39;Cantidad&#39;,&#39;quantity&#39;,input.quantity,qtyAttrs) + field(&#39;Motivo o referencia&#39;,&#39;note&#39;,input.note,&#39;required maxlength=&quot;240&quot;&#39;),
+<span class="line-no" aria-hidden="true">305</span>        &#39;Registrar movimiento&#39;,&#39;data-movement&#39;));
+<span class="line-no" aria-hidden="true">306</span>      else content = &#39;&#39;;</code></pre></details>
           </article>
           <article class="source" id="src-count-ui" tabindex="-1">
             <h3>Interfaz de conciliación</h3>
-            <p><code>views.mjs:278</code> · <a href="../views.mjs">Abrir archivo original</a></p>
-            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true">278</span>    if (path === &#39;/conteos&#39;) {
-<span class="line-no" aria-hidden="true">279</span>      const input = draft(&#39;move&#39;);
-<span class="line-no" aria-hidden="true">280</span>      const product = Number(q.get(&#39;product&#39;) ?? input.product);
-<span class="line-no" aria-hidden="true">281</span>      const location = Number(q.get(&#39;location&#39;) ?? input.location);
-<span class="line-no" aria-hidden="true">282</span>      const selected = productChoices().find(([id])=&gt;id===product)?.[1];
-<span class="line-no" aria-hidden="true">283</span>      const place = places().find(([id])=&gt;id===location)?.[1];
-<span class="line-no" aria-hidden="true">284</span>      const stock = selected &amp;&amp; place ? balance(db,product,location) : null;
-<span class="line-no" aria-hidden="true">285</span>      content = (editor ? panel(&#39;Conciliar conteo físico&#39;,`&lt;form class=&quot;filters&quot;&gt;
-<span class="line-no" aria-hidden="true">286</span>        ${select(&#39;Producto&#39;,&#39;product&#39;,productChoices(),product)}${select(&#39;Ubicación&#39;,&#39;location&#39;,places(),location)}${button(&#39;Consultar saldo&#39;,&#39;secondary&#39;)}&lt;/form&gt;
-<span class="line-no" aria-hidden="true">287</span>        ${stock ? `&lt;p class=&quot;notice&quot;&gt;Saldo registrado para ${e(selected)} en ${e(place)}: &lt;strong&gt;${quantity(stock.balance)}&lt;/strong&gt;.&lt;/p&gt;` +
-<span class="line-no" aria-hidden="true">288</span>        form(&#39;move&#39;,hidden(&#39;kind&#39;,&#39;count&#39;)+hidden(&#39;product&#39;,product)+hidden(&#39;location&#39;,location)+hidden(&#39;version&#39;,stock.version)+
-<span class="line-no" aria-hidden="true">289</span>          field(&#39;Cantidad contada&#39;,&#39;quantity&#39;,options.status === 409 ? &#39;&#39; : input.quantity,qtyAttrs) + field(&#39;Motivo o referencia&#39;,&#39;note&#39;,input.note,&#39;required maxlength=&quot;240&quot;&#39;),</code></pre></details>
+            <p><code>views.mjs:324</code> · <a href="../views.mjs">Abrir archivo original</a></p>
+            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true">324</span>    if (path === &#39;/conteos&#39;) {
+<span class="line-no" aria-hidden="true">325</span>      const input = draft(&#39;move&#39;);
+<span class="line-no" aria-hidden="true">326</span>      const product = Number(q.get(&#39;product&#39;) ?? input.product);
+<span class="line-no" aria-hidden="true">327</span>      const location = Number(q.get(&#39;location&#39;) ?? input.location);
+<span class="line-no" aria-hidden="true">328</span>      const selected = productChoices().find(([id])=&gt;id===product)?.[1];
+<span class="line-no" aria-hidden="true">329</span>      const place = places().find(([id])=&gt;id===location)?.[1];
+<span class="line-no" aria-hidden="true">330</span>      const stock = selected &amp;&amp; place ? balance(db,product,location) : null;
+<span class="line-no" aria-hidden="true">331</span>      content = (editor ? panel(&#39;Conciliar conteo físico&#39;,`&lt;form class=&quot;filters&quot;&gt;
+<span class="line-no" aria-hidden="true">332</span>        ${select(&#39;Producto&#39;,&#39;product&#39;,productChoices(),product)}${select(&#39;Ubicación&#39;,&#39;location&#39;,places(),location)}${button(&#39;Consultar saldo&#39;,&#39;secondary&#39;)}&lt;/form&gt;
+<span class="line-no" aria-hidden="true">333</span>        ${stock ? `&lt;p class=&quot;notice&quot;&gt;Saldo registrado para ${e(selected)} en ${e(place)}: &lt;strong&gt;${quantity(stock.balance)}&lt;/strong&gt;.&lt;/p&gt;` +
+<span class="line-no" aria-hidden="true">334</span>        form(&#39;move&#39;,hidden(&#39;kind&#39;,&#39;count&#39;)+hidden(&#39;product&#39;,product)+hidden(&#39;location&#39;,location)+hidden(&#39;version&#39;,stock.version)+
+<span class="line-no" aria-hidden="true">335</span>          field(&#39;Cantidad contada&#39;,&#39;quantity&#39;,options.status === 409 ? &#39;&#39; : input.quantity,qtyAttrs) + field(&#39;Motivo o referencia&#39;,&#39;note&#39;,input.note,&#39;required maxlength=&quot;240&quot;&#39;),</code></pre></details>
           </article>
           <article class="source" id="src-purchase-ui" tabindex="-1">
             <h3>Interfaz de compras y estado</h3>
-            <p><code>views.mjs:294</code> · <a href="../views.mjs">Abrir archivo original</a></p>
-            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true">294</span>    if (path === &#39;/compras&#39;) {
-<span class="line-no" aria-hidden="true">295</span>      const selected = Number(q.get(&#39;orden&#39;) ?? options.order);
-<span class="line-no" aria-hidden="true">296</span>      const orders = all(db,`SELECT o.*,s.name AS supplier_name,p.place,
-<span class="line-no" aria-hidden="true">297</span>        EXISTS(SELECT 1 FROM order_lines l WHERE l.order_id=o.id AND l.received&lt;l.quantity) AS pending
-<span class="line-no" aria-hidden="true">298</span>        FROM orders o JOIN suppliers s ON s.id=o.supplier JOIN (${locationsQuery}) p ON p.id=o.location ORDER BY o.id DESC`);
-<span class="line-no" aria-hidden="true">299</span>      const state = row =&gt; row.closed ? label(&#39;Cerrada&#39;) : row.pending ? label(&#39;Pendiente&#39;,&#39;warn&#39;) : label(&#39;Recibida&#39;,&#39;good&#39;);
-<span class="line-no" aria-hidden="true">300</span>      const order = orders.find(row=&gt;row.id===selected);
-<span class="line-no" aria-hidden="true">301</span>      content = panel(&#39;Órdenes de compra&#39;,table([&#39;Orden&#39;,&#39;Proveedor&#39;,&#39;Destino&#39;,&#39;Fecha esperada&#39;,&#39;Estado&#39;],
-<span class="line-no" aria-hidden="true">302</span>        orders.filter(row =&gt; q.get(&#39;estado&#39;) !== &#39;pendiente&#39; || (!row.closed &amp;&amp; row.pending)).map(row =&gt; [
-<span class="line-no" aria-hidden="true">303</span>          link(&#39;/compras?orden=&#39;+row.id+&#39;#orden&#39;,&#39;OC-&#39;+row.id,&#39;text-link&#39;),e(row.supplier_name),e(row.place),e(row.due),state(row)
-<span class="line-no" aria-hidden="true">304</span>        ])), `&lt;div class=&quot;inline&quot;&gt;${q.get(&#39;estado&#39;) === &#39;pendiente&#39; ? link(&#39;/compras&#39;,&#39;Todas&#39;,&#39;text-link&#39;) : link(&#39;/compras?estado=pendiente&#39;,&#39;Pendientes&#39;,&#39;text-link&#39;)}</code></pre></details>
+            <p><code>views.mjs:340</code> · <a href="../views.mjs">Abrir archivo original</a></p>
+            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true">340</span>    if (path === &#39;/compras&#39;) {
+<span class="line-no" aria-hidden="true">341</span>      const selected = Number(q.get(&#39;orden&#39;) ?? options.order);
+<span class="line-no" aria-hidden="true">342</span>      const orders = all(db,`SELECT o.*,s.name AS supplier_name,p.place,
+<span class="line-no" aria-hidden="true">343</span>        EXISTS(SELECT 1 FROM order_lines l WHERE l.order_id=o.id AND l.received&lt;l.quantity) AS pending
+<span class="line-no" aria-hidden="true">344</span>        FROM orders o JOIN suppliers s ON s.id=o.supplier JOIN (${locationsQuery}) p ON p.id=o.location ORDER BY o.id DESC`);
+<span class="line-no" aria-hidden="true">345</span>      const state = row =&gt; row.closed ? label(&#39;Cerrada&#39;) : row.pending ? label(&#39;Pendiente&#39;,&#39;warn&#39;) : label(&#39;Recibida&#39;,&#39;good&#39;);
+<span class="line-no" aria-hidden="true">346</span>      const order = orders.find(row=&gt;row.id===selected);
+<span class="line-no" aria-hidden="true">347</span>      content = panel(&#39;Órdenes de compra&#39;,table([&#39;Orden&#39;,&#39;Proveedor&#39;,&#39;Destino&#39;,&#39;Fecha esperada&#39;,&#39;Estado&#39;],
+<span class="line-no" aria-hidden="true">348</span>        orders.filter(row =&gt; q.get(&#39;estado&#39;) !== &#39;pendiente&#39; || (!row.closed &amp;&amp; row.pending)).map(row =&gt; [
+<span class="line-no" aria-hidden="true">349</span>          link(&#39;/compras?orden=&#39;+row.id+&#39;#orden&#39;,&#39;OC-&#39;+row.id,&#39;text-link&#39;),e(row.supplier_name),e(row.place),e(row.due),state(row)
+<span class="line-no" aria-hidden="true">350</span>        ])), `&lt;div class=&quot;inline&quot;&gt;${q.get(&#39;estado&#39;) === &#39;pendiente&#39; ? link(&#39;/compras&#39;,&#39;Todas&#39;,&#39;text-link&#39;) : link(&#39;/compras?estado=pendiente&#39;,&#39;Pendientes&#39;,&#39;text-link&#39;)}</code></pre></details>
           </article>
           <article class="source" id="src-requisition" tabindex="-1">
             <h3>Enlace para preparar una orden</h3>
-            <p><code>views.mjs:341</code> · <a href="../views.mjs">Abrir archivo original</a></p>
-            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true">341</span>      const requisition = row &amp;&amp; editor &amp;&amp; row.suggestion &gt; 0 ? link(&#39;/compras?&#39;+new URLSearchParams({
-<span class="line-no" aria-hidden="true">342</span>        nueva:&#39;1&#39;, producto:row.id, cantidad:displayQty(row.suggestion), proveedor:row.supplierId ?? &#39;&#39;, ubicacion:q.get(&#39;location&#39;) ?? &#39;&#39;
-<span class="line-no" aria-hidden="true">343</span>      })+&#39;#nueva&#39;,&#39;Preparar orden&#39;,&#39;primary&#39;) : &#39;&#39;;</code></pre></details>
+            <p><code>views.mjs:387</code> · <a href="../views.mjs">Abrir archivo original</a></p>
+            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true">387</span>      const requisition = row &amp;&amp; editor &amp;&amp; row.suggestion &gt; 0 ? link(&#39;/compras?&#39;+new URLSearchParams({
+<span class="line-no" aria-hidden="true">388</span>        nueva:&#39;1&#39;, producto:row.id, cantidad:displayQty(row.suggestion), proveedor:row.supplierId ?? &#39;&#39;, ubicacion:q.get(&#39;location&#39;) ?? &#39;&#39;
+<span class="line-no" aria-hidden="true">389</span>      })+&#39;#nueva&#39;,&#39;Preparar orden&#39;,&#39;primary&#39;) : &#39;&#39;;</code></pre></details>
           </article>
           <article class="source" id="src-escape" tabindex="-1">
             <h3>Escape HTML de valores</h3>
-            <p><code>views.mjs:5</code> · <a href="../views.mjs">Abrir archivo original</a></p>
-            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true">  5</span>  const escapeMap = { &#39;&amp;&#39;: &#39;&amp;amp;&#39;, &#39;&lt;&#39;: &#39;&amp;lt;&#39;, &#39;&gt;&#39;: &#39;&amp;gt;&#39;, &#39;&quot;&#39;: &#39;&amp;quot;&#39;, &quot;&#39;&quot;: &#39;&amp;#39;&#39; };
-<span class="line-no" aria-hidden="true">  6</span>  const e = value =&gt; String(value ?? &#39;&#39;).replace(/[&amp;&lt;&gt;&quot;&#39;]/g, char =&gt; escapeMap[char]);</code></pre></details>
+            <p><code>views.mjs:6</code> · <a href="../views.mjs">Abrir archivo original</a></p>
+            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true">  6</span>  const escapeMap = { &#39;&amp;&#39;: &#39;&amp;amp;&#39;, &#39;&lt;&#39;: &#39;&amp;lt;&#39;, &#39;&gt;&#39;: &#39;&amp;gt;&#39;, &#39;&quot;&#39;: &#39;&amp;quot;&#39;, &quot;&#39;&quot;: &#39;&amp;#39;&#39; };
+<span class="line-no" aria-hidden="true">  7</span>  const e = value =&gt; String(value ?? &#39;&#39;).replace(/[&amp;&lt;&gt;&quot;&#39;]/g, char =&gt; escapeMap[char]);</code></pre></details>
           </article>
           <article class="source" id="src-db" tabindex="-1">
             <h3>Esquema, WAL y claves foráneas</h3>
@@ -832,21 +833,21 @@ node --disable-warning=ExperimentalWarning --test</code></pre>
           </article>
           <article class="source" id="src-plan-ui" tabindex="-1">
             <h3>Pantalla de planificación</h3>
-            <p><code>views.mjs:107</code> · <a href="../views.mjs">Abrir archivo original</a></p>
-            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true">107</span>  function planningPage(db,q,products,locations,editor) {
-<span class="line-no" aria-hidden="true">108</span>    const product = products.find(([id])=&gt;String(id)===q.get(&#39;product&#39;))?.[0];
-<span class="line-no" aria-hidden="true">109</span>    const location = q.get(&#39;location&#39;) || &#39;0&#39;;
-<span class="line-no" aria-hidden="true">110</span>    const choices = [[0,&#39;Todas las ubicaciones&#39;],...locations];
-<span class="line-no" aria-hidden="true">111</span>    let plan, error;
-<span class="line-no" aria-hidden="true">112</span>    if ((q.has(&#39;product&#39;) &amp;&amp; !product) || !choices.some(([id])=&gt;String(id)===location)) {
-<span class="line-no" aria-hidden="true">113</span>      error = &#39;Selecciona un producto y una ubicación registrados.&#39;;
-<span class="line-no" aria-hidden="true">114</span>    } else if (product) {
-<span class="line-no" aria-hidden="true">115</span>      try { plan = loadPlan(db,product,Number(location),q); }
-<span class="line-no" aria-hidden="true">116</span>      catch (failure) {
-<span class="line-no" aria-hidden="true">117</span>        if (!(failure instanceof InputError)) throw failure;
-<span class="line-no" aria-hidden="true">118</span>        error = failure.message;
-<span class="line-no" aria-hidden="true">119</span>      }
-<span class="line-no" aria-hidden="true">120</span>    }</code></pre></details>
+            <p><code>views.mjs:151</code> · <a href="../views.mjs">Abrir archivo original</a></p>
+            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true">151</span>  function planningPage(db,q,products,locations,editor) {
+<span class="line-no" aria-hidden="true">152</span>    if (q.get(&#39;modo&#39;) === &#39;conjunta&#39;) return portfolioPage(db,q,products,locations);
+<span class="line-no" aria-hidden="true">153</span>    const product = products.find(([id])=&gt;String(id)===q.get(&#39;product&#39;))?.[0];
+<span class="line-no" aria-hidden="true">154</span>    const location = q.get(&#39;location&#39;) || &#39;0&#39;;
+<span class="line-no" aria-hidden="true">155</span>    const choices = [[0,&#39;Todas las ubicaciones&#39;],...locations];
+<span class="line-no" aria-hidden="true">156</span>    let plan, error;
+<span class="line-no" aria-hidden="true">157</span>    if ((q.has(&#39;product&#39;) &amp;&amp; !product) || !choices.some(([id])=&gt;String(id)===location)) {
+<span class="line-no" aria-hidden="true">158</span>      error = &#39;Selecciona un producto y una ubicación registrados.&#39;;
+<span class="line-no" aria-hidden="true">159</span>    } else if (product) {
+<span class="line-no" aria-hidden="true">160</span>      try { plan = loadPlan(db,product,Number(location),q); }
+<span class="line-no" aria-hidden="true">161</span>      catch (failure) {
+<span class="line-no" aria-hidden="true">162</span>        if (!(failure instanceof InputError)) throw failure;
+<span class="line-no" aria-hidden="true">163</span>        error = failure.message;
+<span class="line-no" aria-hidden="true">164</span>      }</code></pre></details>
           </article>
           <article class="source" id="src-plan-load" tabindex="-1">
             <h3>Lectura del ámbito y recepciones</h3>
@@ -963,6 +964,111 @@ node --disable-warning=ExperimentalWarning --test</code></pre>
 <span class="line-no" aria-hidden="true"> 13</span>    assert(Math.abs(score.average.bias-875)&lt;1e-9);
 <span class="line-no" aria-hidden="true"> 14</span>    assert.equal(forecast(history,365).average,null);
 <span class="line-no" aria-hidden="true"> 15</span>  });</code></pre></details>
+          </article>
+          <article class="source" id="src-portfolio-ui" tabindex="-1">
+            <h3>Formulario y comparación de presupuestos</h3>
+            <p><code>views.mjs:108</code> · <a href="../views.mjs">Abrir archivo original</a></p>
+            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true">108</span>  function portfolioPage(db,q,products,locations) {
+<span class="line-no" aria-hidden="true">109</span>    let portfolio, error;
+<span class="line-no" aria-hidden="true">110</span>    const selected = new Set(q.getAll(&#39;sku&#39;));
+<span class="line-no" aria-hidden="true">111</span>    const money = cents =&gt; `${number(cents/100n)}.${String(cents%100n).padStart(2,&#39;0&#39;)}`;
+<span class="line-no" aria-hidden="true">112</span>    if (q.has(&#39;budgetA&#39;) || q.has(&#39;budgetB&#39;)) {
+<span class="line-no" aria-hidden="true">113</span>      try { portfolio = loadPortfolio(db,q,products,locations); }
+<span class="line-no" aria-hidden="true">114</span>      catch (failure) {
+<span class="line-no" aria-hidden="true">115</span>        if (!(failure instanceof InputError)) throw failure;
+<span class="line-no" aria-hidden="true">116</span>        error = failure.message;
+<span class="line-no" aria-hidden="true">117</span>      }
+<span class="line-no" aria-hidden="true">118</span>    }
+<span class="line-no" aria-hidden="true">119</span>    const setup = panel(&#39;Compra conjunta&#39;,`&lt;form class=&quot;form-grid&quot; method=&quot;get&quot; action=&quot;/planificacion&quot;&gt;
+<span class="line-no" aria-hidden="true">120</span>      ${hidden(&#39;modo&#39;,&#39;conjunta&#39;)}
+<span class="line-no" aria-hidden="true">121</span>      ${select(&#39;Ubicación&#39;,&#39;location&#39;,locations,q.get(&#39;location&#39;))}
+<span class="line-no" aria-hidden="true">122</span>      &lt;label&gt;Productos &lt;small&gt;(2 a ${portfolioLimit})&lt;/small&gt;&lt;select name=&quot;sku&quot; multiple required size=&quot;6&quot; aria-describedby=&quot;joint-products-help&quot;&gt;
+<span class="line-no" aria-hidden="true">123</span>        ${products.map(([id,description])=&gt;`&lt;option value=&quot;${e(id)}&quot;${selected.has(String(id)) ? &#39; selected&#39; : &#39;&#39;}&gt;${e(description)}&lt;/option&gt;`).join(&#39;&#39;)}
+<span class="line-no" aria-hidden="true">124</span>      &lt;/select&gt;&lt;small id=&quot;joint-products-help&quot;&gt;En escritorio, usa Ctrl o ⌘ para marcar productos separados.&lt;/small&gt;&lt;/label&gt;
+<span class="line-no" aria-hidden="true">125</span>      ${field(&#39;Presupuesto A&#39;,&#39;budgetA&#39;,q.get(&#39;budgetA&#39;),&#39;required maxlength=&quot;12&quot; inputmode=&quot;decimal&quot;&#39;)}
+<span class="line-no" aria-hidden="true">126</span>      ${field(&#39;Presupuesto B&#39;,&#39;budgetB&#39;,q.get(&#39;budgetB&#39;),&#39;required maxlength=&quot;12&quot; inputmode=&quot;decimal&quot;&#39;)}</code></pre></details>
+          </article>
+          <article class="source" id="src-portfolio-load" tabindex="-1">
+            <h3>Instantánea de propuestas por ubicación</h3>
+            <p><code>portfolio.mjs:40</code> · <a href="../portfolio.mjs">Abrir archivo original</a></p>
+            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true"> 40</span>  export function loadPortfolio(db, query, products, locations, date = new Date()) {
+<span class="line-no" aria-hidden="true"> 41</span>    const ids = query.getAll(&#39;sku&#39;);
+<span class="line-no" aria-hidden="true"> 42</span>    if (ids.length &lt; 2 || ids.length &gt; portfolioLimit || new Set(ids).size !== ids.length ||
+<span class="line-no" aria-hidden="true"> 43</span>        ids.some(id=&gt;!products.some(([candidate])=&gt;String(candidate) === id))) {
+<span class="line-no" aria-hidden="true"> 44</span>      throw new InputError(`Selecciona de 2 a ${portfolioLimit} productos distintos del catálogo.`);
+<span class="line-no" aria-hidden="true"> 45</span>    }
+<span class="line-no" aria-hidden="true"> 46</span>    const location = locations.find(([id])=&gt;String(id) === query.get(&#39;location&#39;))?.[0];
+<span class="line-no" aria-hidden="true"> 47</span>    if (location === undefined) throw new InputError(&#39;Selecciona una ubicación registrada.&#39;);
+<span class="line-no" aria-hidden="true"> 48</span>    const budgets = [&#39;A&#39;,&#39;B&#39;].map(name=&gt;BigInt(decimal(query.get(&#39;budget&#39;+name),&#39;Presupuesto &#39;+name,2,true)));
+<span class="line-no" aria-hidden="true"> 49</span>    const assumptions = new URLSearchParams();
+<span class="line-no" aria-hidden="true"> 50</span>    if (query.has(&#39;demand&#39;)) assumptions.set(&#39;demand&#39;,query.get(&#39;demand&#39;));
+<span class="line-no" aria-hidden="true"> 51</span>
+<span class="line-no" aria-hidden="true"> 52</span>    // Una sola instantánea mantiene coherentes los saldos, costos y recepciones de todos los SKU.
+<span class="line-no" aria-hidden="true"> 53</span>    db.exec(&#39;SAVEPOINT portfolio_read&#39;);
+<span class="line-no" aria-hidden="true"> 54</span>    let rows;
+<span class="line-no" aria-hidden="true"> 55</span>    try {
+<span class="line-no" aria-hidden="true"> 56</span>      rows = ids.map(id=&gt;{
+<span class="line-no" aria-hidden="true"> 57</span>        const plan = loadPlan(db,Number(id),location,assumptions,date);
+<span class="line-no" aria-hidden="true"> 58</span>        const { item, suggestion, shortage, shortageBeforeArrival, rate, due } = plan;
+<span class="line-no" aria-hidden="true"> 59</span>        const cost = suggestion &gt; 0 &amp;&amp; item.unitCost &gt; 0 ? lineCost(suggestion,item.unitCost) : null;
+<span class="line-no" aria-hidden="true"> 60</span>        return {
+<span class="line-no" aria-hidden="true"> 61</span>          id:item.id, sku:item.sku, unit:item.unit, lead:item.lead, leadEstimated:item.leadEstimated,
+<span class="line-no" aria-hidden="true"> 62</span>          quantity:suggestion, cost, shortage, atRisk:shortageBeforeArrival, rate, due,
+<span class="line-no" aria-hidden="true"> 63</span>          arrivalStock:plan.timeline[item.lead].opening
+<span class="line-no" aria-hidden="true"> 64</span>        };
+<span class="line-no" aria-hidden="true"> 65</span>      });
+<span class="line-no" aria-hidden="true"> 66</span>    } finally {
+<span class="line-no" aria-hidden="true"> 67</span>      db.exec(&#39;RELEASE portfolio_read&#39;);
+<span class="line-no" aria-hidden="true"> 68</span>    }
+<span class="line-no" aria-hidden="true"> 69</span>    const candidates = rows.filter(row=&gt;row.cost !== null);
+<span class="line-no" aria-hidden="true"> 70</span>    return { rows, scenarios:budgets.map(budget=&gt;({budget,...compareBudget(candidates,budget)})) };
+<span class="line-no" aria-hidden="true"> 71</span>  }</code></pre></details>
+          </article>
+          <article class="source" id="src-portfolio-select" tabindex="-1">
+            <h3>Heurística por fecha y selección exacta</h3>
+            <p><code>portfolio.mjs:10</code> · <a href="../portfolio.mjs">Abrir archivo original</a></p>
+            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true"> 10</span>  export function compareBudget(candidates, budget) {
+<span class="line-no" aria-hidden="true"> 11</span>    if (candidates.length &gt; portfolioLimit) throw new RangeError(&#39;Demasiadas propuestas para comparar.&#39;);
+<span class="line-no" aria-hidden="true"> 12</span>    const ordered = [...candidates].sort((a,b)=&gt;
+<span class="line-no" aria-hidden="true"> 13</span>      Number(b.atRisk)-Number(a.atRisk) || (a.shortage ?? &#39;9999&#39;).localeCompare(b.shortage ?? &#39;9999&#39;) || a.id-b.id);
+<span class="line-no" aria-hidden="true"> 14</span>    const empty = () =&gt; ({ ids:[], cost:0n, risks:0 });
+<span class="line-no" aria-hidden="true"> 15</span>    const include = (result, item) =&gt; ({
+<span class="line-no" aria-hidden="true"> 16</span>      ids:[...result.ids,item.id], cost:result.cost+item.cost, risks:result.risks+Number(item.atRisk)
+<span class="line-no" aria-hidden="true"> 17</span>    });
+<span class="line-no" aria-hidden="true"> 18</span>    let simple = empty();
+<span class="line-no" aria-hidden="true"> 19</span>    for (const item of ordered) {
+<span class="line-no" aria-hidden="true"> 20</span>      if (simple.cost+item.cost &lt;= budget) simple = include(simple,item);
+<span class="line-no" aria-hidden="true"> 21</span>    }
+<span class="line-no" aria-hidden="true"> 22</span>
+<span class="line-no" aria-hidden="true"> 23</span>    let exact = empty();
+<span class="line-no" aria-hidden="true"> 24</span>    const better = current =&gt; current.risks &gt; exact.risks ||
+<span class="line-no" aria-hidden="true"> 25</span>      (current.risks === exact.risks &amp;&amp; (current.ids.length &gt; exact.ids.length ||
+<span class="line-no" aria-hidden="true"> 26</span>        (current.ids.length === exact.ids.length &amp;&amp; current.cost &lt; exact.cost)));
+<span class="line-no" aria-hidden="true"> 27</span>    // Cada rama incluye o descarta una propuesta completa. Los costos positivos
+<span class="line-no" aria-hidden="true"> 28</span>    // permiten podar combinaciones que ya exceden el presupuesto.
+<span class="line-no" aria-hidden="true"> 29</span>    function visit(index, current) {
+<span class="line-no" aria-hidden="true"> 30</span>      if (better(current)) exact = current;
+<span class="line-no" aria-hidden="true"> 31</span>      for (let next=index;next&lt;ordered.length;next++) {
+<span class="line-no" aria-hidden="true"> 32</span>        const item = ordered[next];
+<span class="line-no" aria-hidden="true"> 33</span>        if (current.cost+item.cost &lt;= budget) visit(next+1,include(current,item));
+<span class="line-no" aria-hidden="true"> 34</span>      }
+<span class="line-no" aria-hidden="true"> 35</span>    }
+<span class="line-no" aria-hidden="true"> 36</span>    visit(0,empty());
+<span class="line-no" aria-hidden="true"> 37</span>    return { simple, exact };
+<span class="line-no" aria-hidden="true"> 38</span>  }
+<span class="line-no" aria-hidden="true"> 39</span></code></pre></details>
+          </article>
+          <article class="source" id="src-portfolio-test" tabindex="-1">
+            <h3>Contraejemplo de la heurística por fecha</h3>
+            <p><code>test/portfolio.test.mjs:7</code> · <a href="../test/portfolio.test.mjs">Abrir archivo original</a></p>
+            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true">  7</span>  test(&#39;exact selection includes two at-risk proposals where the date heuristic buys one&#39;,()=&gt;{
+<span class="line-no" aria-hidden="true">  8</span>    const rows = [proposal(1,800,&#39;2026-01-01&#39;),proposal(2,500,&#39;2026-01-02&#39;),proposal(3,500,&#39;2026-01-03&#39;)];
+<span class="line-no" aria-hidden="true">  9</span>    const { simple,exact } = compareBudget(rows,1000n);
+<span class="line-no" aria-hidden="true"> 10</span>    assert.deepEqual(simple,{ ids:[1],cost:800n,risks:1 });
+<span class="line-no" aria-hidden="true"> 11</span>    assert.deepEqual(exact,{ ids:[2,3],cost:1000n,risks:2 });
+<span class="line-no" aria-hidden="true"> 12</span>    assert.deepEqual(compareBudget(rows,0n).exact,{ ids:[],cost:0n,risks:0 });
+<span class="line-no" aria-hidden="true"> 13</span>  });
+<span class="line-no" aria-hidden="true"> 14</span></code></pre></details>
           </article>
           <article class="source" id="src-history" tabindex="-1">
             <h3>Alcance y paginación del historial</h3>

@@ -1,6 +1,7 @@
 import { all, balance, one, key, displayQty, InputError } from './inventory.mjs';
 import { analyze, historyRows, historyScope, locationsQuery, productsQuery, stockRows } from './reports.mjs';
 import { loadPlan } from './planning.mjs';
+import { loadPortfolio, portfolioLimit } from './portfolio.mjs';
 
 const escapeMap = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 const e = value => String(value ?? '').replace(/[&<>"']/g, char => escapeMap[char]);
@@ -104,7 +105,51 @@ function historyTable(rows) {
       `${e(row.note)}${row.order_id ? `<small>OC-${row.order_id}</small>` : ''}`]));
 }
 
+function portfolioPage(db,q,products,locations) {
+  let portfolio, error;
+  const selected = new Set(q.getAll('sku'));
+  const money = cents => `${number(cents/100n)}.${String(cents%100n).padStart(2,'0')}`;
+  if (q.has('budgetA') || q.has('budgetB')) {
+    try { portfolio = loadPortfolio(db,q,products,locations); }
+    catch (failure) {
+      if (!(failure instanceof InputError)) throw failure;
+      error = failure.message;
+    }
+  }
+  const setup = panel('Compra conjunta',`<form class="form-grid" method="get" action="/planificacion">
+    ${hidden('modo','conjunta')}
+    ${select('Ubicación','location',locations,q.get('location'))}
+    <label>Productos <small>(2 a ${portfolioLimit})</small><select name="sku" multiple required size="6" aria-describedby="joint-products-help">
+      ${products.map(([id,description])=>`<option value="${e(id)}"${selected.has(String(id)) ? ' selected' : ''}>${e(description)}</option>`).join('')}
+    </select><small id="joint-products-help">En escritorio, usa Ctrl o ⌘ para marcar productos separados.</small></label>
+    ${field('Presupuesto A','budgetA',q.get('budgetA'),'required maxlength="12" inputmode="decimal"')}
+    ${field('Presupuesto B','budgetB',q.get('budgetB'),'required maxlength="12" inputmode="decimal"')}
+    ${field('Demanda relativa (%)','demand',q.get('demand') ?? 100,'required type="number" min="0" max="300"')}
+    <div class="form-actions">${button('Comparar presupuestos')}</div></form>
+    <p class="muted note">Usa la moneda del catálogo. Se comparan lotes completos al costo de referencia, con el plazo de cada producto y 14 días de cobertura tras la entrega. La simulación es de solo lectura.</p>
+    ${error ? `<p class="notice error" role="alert" tabindex="-1">${e(error)}</p>` : ''}`,
+    link('/planificacion','Escenario por producto','text-link'));
+  if (!portfolio) return setup;
+  const { rows, scenarios } = portfolio;
+  const summary = table(['Escenario','Presupuesto','Método','SKU en riesgo incluidos','Propuestas incluidas','Costo','Disponible'],
+    scenarios.flatMap(({budget,simple,exact},index)=>[[simple,'Por fecha de faltante'],[exact,'Selección exacta']]
+      .map(([result,method])=>[index === 0 ? 'A' : 'B',money(budget),method,result.risks,result.ids.length,money(result.cost),money(budget-result.cost)])));
+  const resultCell = (row, result) => row.quantity === 0 ? 'Sin propuesta' : row.cost === null ? 'Sin costo de referencia'
+    : result.ids.includes(row.id) ? 'Incluido' : 'Fuera de la selección';
+  const details = table(['Producto','Lote propuesto','Costo del lote','Plazo / llegada','Proyección sin compra nueva','A por fecha','A exacta','B por fecha','B exacta'],
+    rows.map(row=>[e(row.sku),`${quantity(row.quantity)} ${e(row.unit)}`,row.cost === null ? '—' : money(row.cost),
+      `${row.lead} días${row.leadEstimated ? ' (supuesto)' : ''} · ${row.due}`,
+      row.rate === null ? 'Historial insuficiente' : `${row.shortage ? 'Faltante: '+row.shortage+(row.atRisk ? ' (antes de la llegada)' : '') : 'Sin faltante proyectado'}
+        <small>Consumo diario: ${quantity(row.rate)} ${e(row.unit)}</small><small>Saldo al llegar: ${quantity(row.arrivalStock)} ${e(row.unit)}</small>`,
+      ...scenarios.flatMap(({simple,exact})=>[resultCell(row,simple),resultCell(row,exact)])]));
+  return setup+panel('Comparación de presupuestos',`${summary}
+    <p class="muted note">La selección exacta maximiza los SKU con faltante antes de la llegada, luego el total de propuestas y finalmente elige el menor costo. Incluir un SKU en riesgo permite revisar su compra. Para atender un faltante anterior a la llegada hace falta una acción adicional.</p>
+    <p class="muted note">El método por fecha intenta primero los SKU en riesgo y toma cada lote que cabe en el presupuesto, por orden de faltante.</p>
+    ${details}`);
+}
+
 function planningPage(db,q,products,locations,editor) {
+  if (q.get('modo') === 'conjunta') return portfolioPage(db,q,products,locations);
   const product = products.find(([id])=>String(id)===q.get('product'))?.[0];
   const location = q.get('location') || '0';
   const choices = [[0,'Todas las ubicaciones'],...locations];
@@ -129,7 +174,8 @@ function planningPage(db,q,products,locations,editor) {
     ${field('Capacidad de este producto (opcional)','capacity',q.get('capacity'),'inputmode="decimal" placeholder="Sin límite" maxlength="13"')}
     <div class="form-actions inline">${button('Simular escenario')}${link('/planificacion','Restablecer','text-link')}</div>
     </form>${error ? `<p class="notice error" role="alert" tabindex="-1">${e(error)}</p>` :
-      !plan ? '<p class="empty">Selecciona un producto para ver su demanda, recepciones y propuesta.</p>' : ''}`);
+      !plan ? '<p class="empty">Selecciona un producto para ver su demanda, recepciones y propuesta.</p>' : ''}`,
+    link('/planificacion?modo=conjunta','Comparar compras conjuntas','text-link'));
   if (!plan) return setup;
   const { item, comparison } = plan;
   const unit = e(item.unit);

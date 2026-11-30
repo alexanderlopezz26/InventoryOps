@@ -96,7 +96,7 @@ export function analyze(db, location = 0, date = new Date(), productId = null) {
     const low = stock <= reorder;
     const risk = (average > 0 && stock < average * product.lead) || (stock === 0 && reorder > 0);
     return {
-      sku: product.sku, name: product.name, unit: product.unit_name, supplier: product.supplier_name,
+      sku: product.sku, name: product.name, unit: product.unit_name, supplier: product.supplier_name, unitCost:product.cost,
       lead: product.lead, leadEstimated: !product.supplier, supplierId: product.supplier, id: product.id, stock, minimum:product.minimum, pending, timely, overdue, days, demand,
       average, averageStock, turnover: averageStock > 0 ? demand / averageStock : null,
       usageValue: demand / 1000 * (product.cost / 100), stockValue: stock / 1000 * (product.cost / 100),

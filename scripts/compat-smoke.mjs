@@ -11,6 +11,7 @@ if (!baseline) throw new Error('Indica una copia confiable de InventoryOps v1.0.
 const baselineFile = name => resolve(baseline,name);
 const baselineImport = name => import(pathToFileURL(baselineFile(name)).href);
 const manifest = JSON.parse(await readFile(baselineFile('package.json'),'utf8'));
+const target = JSON.parse(await readFile(new URL('../package.json',import.meta.url),'utf8')).version;
 assert(['1.0.0','1.1.0'].includes(manifest.version));
 const original = await baselineImport('inventory.mjs');
 const { seedDemo } = await baselineImport('demo.mjs');
@@ -46,7 +47,7 @@ try {
     assert.deepEqual(records(copy),expected);
     assert.equal(one(copy,'SELECT COUNT(*) AS size FROM sessions').size,0);
   } finally { copy.close(); }
-  console.log(`Compatibilidad ${manifest.version} → 1.2.0: ${tables.length} tablas idénticas al abrir y recuperar, esquema 1 y sesiones revocadas solo en la copia.`);
+  console.log(`Compatibilidad ${manifest.version} → ${target}: ${tables.length} tablas idénticas al abrir y recuperar, esquema 1 y sesiones revocadas solo en la copia.`);
 } finally {
   await rm(directory,{recursive:true,force:true});
 }

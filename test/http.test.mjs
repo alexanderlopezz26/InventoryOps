@@ -57,6 +57,22 @@ test('HTTP journey, roles, request validation, CSV and verified recovery',async 
   const planPath = '/planificacion?product=3&location=1&lead=14&demand=250';
   const orderCount = ()=>one(db,'SELECT COUNT(*) AS size FROM orders').size;
   const openingOrders = orderCount();
+  const jointPath = '/planificacion?modo=conjunta&location=2&sku=1&sku=3&sku=4&budgetA=0&budgetB=2000&demand=250';
+  const joint = await (await get(jointPath)).text();
+  assert.match(joint,/Comparación de presupuestos/);
+  assert.match(joint,/PRO-001/);
+  assert.match(joint,/Selección exacta/);
+  assert.match(joint,/<th scope="row">A<\/th><td>0\.00<\/td><td>Selección exacta<\/td><td>0<\/td><td>0<\/td>/);
+  assert.match(joint,/<th scope="row">B<\/th><td>2,000\.00<\/td><td>Selección exacta<\/td><td>0<\/td><td>2<\/td><td>1,680\.00<\/td><td>320\.00<\/td>/);
+  assert.match(joint,/Historial insuficiente/);
+  assert.doesNotMatch(joint,/Revisar propuesta de compra/);
+  for (const invalid of ['&sku=3','&sku=99999']) {
+    assert.match(await (await get(jointPath+invalid)).text(),/productos distintos del catálogo/);
+  }
+  assert.match(await (await get(jointPath.replace('budgetA=0','budgetA=-1'))).text(),/Presupuesto A requiere/);
+  assert.match(await (await get(jointPath.replace('location=2','location=0'))).text(),/ubicación registrada/);
+  assert.match(await (await get(jointPath.replace('demand=250','demand=301'))).text(),/Demanda relativa debe estar/);
+  assert.equal(orderCount(),openingOrders);
   assert.match(await (await get('/planificacion')).text(),/Selecciona un producto/);
   assert.match(await (await get(planPath,'')).text(),/Inicia sesión/);
   const planHtml = await (await get(planPath)).text();

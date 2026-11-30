@@ -186,6 +186,21 @@ try {
   await navigate('/planificacion?product=3&location=1&lead=14&demand=250');
   await heading('Saldo proyectado sin compra nueva');
   await fitViewport();
+  await value(`document.querySelector('a[href*="modo=conjunta"]').focus(); true`);
+  await keys('Enter','Enter',13);
+  await heading('Comparar presupuestos');
+  await value(`document.querySelector('select[name=location]').value='2';
+    for (const option of document.querySelectorAll('select[name=sku] option')) {
+      option.selected=['1','3','4'].includes(option.value);
+    }
+    document.querySelector('[name=budgetA]').value='0';
+    document.querySelector('[name=budgetB]').value='2000';
+    document.querySelector('[name=demand]').value='250';
+    document.querySelector('form[action="/planificacion"] button').focus(); true`);
+  await keys('Enter','Enter',13);
+  await heading('Comparación de presupuestos');
+  await fitViewport();
+  assert(await value(`document.body.innerText.includes('Selección exacta') && document.body.innerText.includes('Incluido')`));
   if (evidence) {
     await viewport(1280,850);
     await command('Page.navigate',{url:pathToFileURL(resolve('docs/arquitectura.html')).href});
@@ -196,7 +211,7 @@ try {
     await waitFor('location.hash === "#mapa"');
     await capture('06-arquitectura.png');
   }
-  console.log('Chromium: alta, movimientos, CSV, planificación por teclado, propuesta revisable, error de capacidad y diseño a 1280/390 px.');
+  console.log('Chromium: alta, movimientos, CSV, planificación por teclado, propuesta revisable, error de capacidad, compra conjunta y diseño a 1280/390 px.');
 } finally {
   socket?.close();
   await Promise.all(children.map(async child=>{
