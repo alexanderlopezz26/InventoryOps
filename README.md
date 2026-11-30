@@ -2,7 +2,7 @@
 
 Aplicación local en español para registrar existencias, conciliar almacenes y planificar compras de una pequeña o mediana empresa. Usa un navegador y una base SQLite persistente. Todas las funciones operativas están disponibles sin conexión a internet.
 
-Versión local en Git `v1.1.0`. Abre bases y respaldos de `v1.0.0` con el mismo esquema SQLite.
+Versión de entrega `v1.2.0`. Abre bases y respaldos de `v1.1.0` con el mismo esquema SQLite.
 
 ## Inicio rápido
 
@@ -30,6 +30,7 @@ El arranque no requiere npm, compilación, descargas de dependencias, claves de 
 | Comprar y recibir | En **Compras**, crea una orden con uno o más productos. La orden no cambia el stock. Selecciona el renglón, la cantidad realmente recibida y la referencia de entrega. Usa una referencia distinta por entrega de ese mismo renglón. Si el proveedor cancela lo que falta, cierra el saldo pendiente con un motivo. |
 | Conciliar un conteo | En **Conteos**, abre el saldo de un producto y ubicación antes de contar. Registra la cantidad física, incluso cero. Si otro movimiento cambió el saldo, la aplicación pide volver a contar. Consulta la cantidad anterior, el conteo y la diferencia en el historial. |
 | Priorizar compras | En **Análisis**, elige el SKU y, si necesitas abastecer un lugar concreto, filtra por ubicación. Revisa el plazo, la demanda, el saldo y las órdenes esperadas. **Preparar orden** prellena el producto y la cantidad para revisión. |
+| Simular abastecimiento | En **Planificación**, selecciona producto y ubicación, ajusta demanda, plazo, cobertura y capacidad, y consulta el calendario y la comparación histórica. |
 | Exportar | En **Importar y exportar**, descarga existencias, historial o análisis. Los reportes usan CSV UTF-8 y pueden abrirse en una hoja de cálculo. |
 | Administrar accesos | En **Administración**, crea usuarios, cambia contraseñas, activa o desactiva cuentas y revisa las operaciones recientes. Los cambios de estado o contraseña revocan las sesiones de esa cuenta. |
 
@@ -45,6 +46,14 @@ node --disable-warning=ExperimentalWarning app.mjs
 ```
 
 Usa `INVENTORY_PORT` para elegir otro puerto. Abre siempre la dirección `127.0.0.1` y el puerto que imprime la aplicación. Esta versión está diseñada para ejecutarse en una estación local con acceso controlado al usuario del sistema operativo.
+
+### Del escenario a la compra
+
+1. Carga los datos sintéticos desde la configuración inicial. En **Planificación**, elige **PRO-001** y **Almacén central / A-01**.
+2. Usa plazo **14 días** y demanda **250 %** para explorar un aumento. Pulsa **Simular escenario**. Lee la fecha de primer faltante, las recepciones programadas y la comparación histórica. La capacidad opcional se expresa en unidades de ese SKU para el ámbito seleccionado.
+3. Pulsa **Revisar propuesta de compra**. Confirma proveedor, destino, cantidad y fecha. **Crear orden** registra la orden. El saldo cambia cuando registras una recepción, incluso si es parcial.
+
+Los resultados dependen del historial local y de los pedidos que siguen abiertos. Con menos de 28 días completos desde el primer movimiento del ámbito, el cálculo usa el mínimo manual. Las recepciones vencidas se muestran aparte. Los datos de demostración sirven para practicar, y los errores históricos por SKU sirven para comparar métodos en ese historial.
 
 ### CSV propio
 
@@ -97,4 +106,4 @@ La comprobación de huella presupone un respaldo de procedencia confiable y una 
 
 `node --disable-warning=ExperimentalWarning --test` ejecuta pruebas unitarias e integración contra una conexión de loopback y una base sintética. Para repetir la prueba de navegador con Chromium o Edge ya instalado, ejecuta `node scripts/browser-smoke.mjs <ruta-al-ejecutable>` desde la raíz. Usa un perfil temporal.
 
-Consulta [Arquitectura y decisiones](ARCHITECTURE.md) para las fórmulas, límites y contratos, y [Evaluación de la evolución](DEVELOPANYTHING_EVALUATION_V2.md) para la comparación de versiones y los comandos de reproducción. La [evaluación inicial](DEVELOPANYTHING_EVALUATION.md) conserva la evidencia de `v1.0.0`.
+Consulta el [atlas navegable sin conexión](docs/arquitectura.html), las [decisiones de arquitectura](ARCHITECTURE.md) y la [evaluación final](DEVELOPANYTHING_EVALUATION_FINAL.md). Las [capturas sintéticas](evidence/screenshots) y el [manifiesto de evidencia](evidence/manifest.json) acompañan la entrega. El ZIP puede extraerse y usarse directamente con el runtime de Node ya instalado. Su huella SHA-256 se distribuye en un archivo separado.

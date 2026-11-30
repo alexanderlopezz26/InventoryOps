@@ -71,6 +71,30 @@ test('HTTP journey, roles, request validation, CSV and verified recovery',async 
   assert.match(await (await get(planPath+'&capacity=-9')).text(),/role="alert"/);
   assert.equal(orderCount(),openingOrders);
 
+  const { searchParams: proposedFields } = new URL(proposal,base);
+  const stockBeforeProposal = one(db,'SELECT balance FROM stock WHERE product=3 AND location=1').balance;
+  const confirmedPlan = await post('/order',[
+    ...Object.entries(await form(proposal,'order')),
+    ['supplier',proposedFields.get('proveedor')],['location',proposedFields.get('ubicacion')],
+    ['item',proposedFields.get('producto')],['qty',proposedFields.get('cantidad')],['due',proposedFields.get('entrega')]
+  ]);
+  assert.equal(confirmedPlan.status,303);
+  assert.equal(orderCount(),openingOrders+1);
+  const confirmedPath = confirmedPlan.headers.get('location');
+  const confirmedId = Number(new URL(confirmedPath,base).searchParams.get('orden'));
+  const confirmedLine = one(db,'SELECT id,product,quantity,received FROM order_lines WHERE order_id=?',confirmedId);
+  assert.equal(confirmedLine.product,3);
+  assert.equal(confirmedLine.quantity,Math.round(Number(proposedFields.get('cantidad'))*1000));
+  assert.equal(confirmedLine.received,0);
+  assert.equal(one(db,'SELECT due FROM orders WHERE id=?',confirmedId).due,proposedFields.get('entrega'));
+  assert.equal(one(db,'SELECT balance FROM stock WHERE product=3 AND location=1').balance,stockBeforeProposal);
+  const partialPlan = await post('/receive',{
+    ...await form(confirmedPath,'receive'),order:confirmedId,line:confirmedLine.id,quantity:'1',note:'Recepción sintética de la propuesta'
+  });
+  assert.equal(partialPlan.status,303);
+  assert.equal(one(db,'SELECT received FROM order_lines WHERE id=?',confirmedLine.id).received,1000);
+  assert.equal(one(db,'SELECT balance FROM stock WHERE product=3 AND location=1').balance,stockBeforeProposal+1000);
+
   const order = await post('/order',[
     ...Object.entries(await form('/compras?nueva=1','order')),
     ['supplier','1'],['location','1'],['item','1'],['qty','5'],['item','2'],['qty','2']

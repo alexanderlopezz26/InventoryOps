@@ -13,7 +13,7 @@
     "schema.sql": "9cf7894ee4ee2eef435f7689d75c4177991672ff825c5ad5cd7ef697ff72dfa4",
     "backup.mjs": "54c7039fe1b7a1f0b27ef3d8b61b8a887e5dde53242815f6c2ea911f21779d46",
     "test/inventory.test.mjs": "184e5862261399aeebf04aca4ee6c572461584c41381132675c18606689fafea",
-    "test/http.test.mjs": "0b225de3e969f5419266dc2964dfed9be875cdec62cd377691adcd3ac441564f",
+    "test/http.test.mjs": "a240dde496b1f1703a90e611d91db9e3dcd6230295e36513268d3515809c3c34",
     "test/backup.test.mjs": "136d9c73ea6464748935911bc7c91fbae040de7a85a43c9d77899357b6e8286b"
   }
 }
