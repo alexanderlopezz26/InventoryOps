@@ -58,6 +58,20 @@ test('stationary variation has known safety stock and insufficient data falls ba
   }
 });
 
+test('delay extends exposure without changing the nominal purchase or blaming arrival-day demand',()=>{
+  const date = new Date('2026-01-01T12:00:00Z');
+  const inputs = { history:Array(28).fill(1000),stock:4000,minimum:0,orders:[{due:'2026-01-06',quantity:3000}] };
+  const assumptions = { lead:4,coverage:1,percent:100,capacity:10000 };
+  const baseline = projectPlan(inputs,assumptions,date);
+  const { sensitivity,...nominal } = projectPlan(inputs,assumptions,date,30);
+  assert.deepEqual(nominal,baseline);
+  assert.deepEqual(sensitivity,[
+    {due:'2026-01-05',firstShortage:null,peakDeficit:0},
+    {due:'2026-02-04',firstShortage:'2026-01-05',peakDeficit:27000}
+  ]);
+  assert.deepEqual(projectPlan({...inputs,history:[]},assumptions,date,1).sensitivity.map(row=>row.peakDeficit),[null,null]);
+});
+
 test('a newly used location only has history from its first movement',t=>{
   const db = open(':memory:');
   t.after(()=>db.close());

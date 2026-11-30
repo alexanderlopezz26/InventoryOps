@@ -171,6 +171,7 @@ function planningPage(db,q,products,locations,editor) {
     ${integerField('Plazo (días, opcional)','lead',plan?.item.lead ?? '',1,365)}
     ${integerField('Demanda relativa (%)','demand',100,0,300)}
     ${integerField('Cobertura tras la entrega (días)','coverage',14,1,60)}
+    ${integerField('Demora adicional de una nueva compra (días, opcional)','delay','',1,30)}
     ${field('Capacidad de este producto (opcional)','capacity',q.get('capacity'),'inputmode="decimal" placeholder="Sin límite" maxlength="13"')}
     <div class="form-actions inline">${button('Simular escenario')}${link('/planificacion','Restablecer','text-link')}</div>
     </form>${error ? `<p class="notice error" role="alert" tabindex="-1">${e(error)}</p>` :
@@ -228,7 +229,14 @@ function planningPage(db,q,products,locations,editor) {
     ${table(['Método','Error absoluto medio','Sesgo medio'],[['Media móvil de 28 días',comparison.average],['Croston-SBA',comparison.sba]]
       .map(([name,score])=>[name,score ? qty(score.mae) : 'Sin evaluación',score ? qty(score.bias) : 'Sin evaluación']))}
     <p class="muted note">Cada pronóstico histórico usa solo los días anteriores a su origen. Los errores se miden en demanda acumulada del horizonte antes del ajuste del escenario. Sesgo positivo indica sobreestimación. La validación retrospectiva orienta la elección del método.</p>`);
-  return setup+summary+projection+scores;
+  const sensitivity = plan.sensitivity ? panel('Sensibilidad a una demora',`
+    <p class="muted note">Se conserva la tasa del escenario y el calendario de pedidos abiertos. Se compara el faltante antes de la llegada de una compra nueva. El cálculo usa salidas registradas, que pueden subestimar la demanda durante un desabasto.</p>
+    ${table(['Escenario','Llegada','Primer faltante anterior','Mayor déficit al cierre'],
+      plan.sensitivity.map((row,index)=>[index ? 'Con demora' : 'Nominal',row.due,
+        row.peakDeficit === null ? 'Historial insuficiente' : row.firstShortage ?? 'Sin faltante proyectado',
+        row.peakDeficit === null ? 'Sin estimación' : qty(row.peakDeficit)]))}
+  `) : '';
+  return setup+summary+sensitivity+projection+scores;
 }
 
 export function page(db, user, requestUrl, csrf, options = {}) {

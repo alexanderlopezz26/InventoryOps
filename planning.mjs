@@ -70,7 +70,16 @@ export function scenario(query, defaultLead) {
   };
 }
 
-export function projectPlan({ history, stock, minimum, orders }, assumptions, date) {
+function arrivalExposure(timeline, lead, date, sufficient) {
+  const beforeArrival = timeline.slice(0,lead);
+  const firstShortage = sufficient ? beforeArrival.find(row=>row.close < -1e-6)?.date ?? null : null;
+  return {
+    due:day(offset(date,lead)), firstShortage,
+    peakDeficit:sufficient ? Math.max(0,...beforeArrival.map(row=>-row.close)) : null
+  };
+}
+
+export function projectPlan({ history, stock, minimum, orders }, assumptions, date, delay = null) {
   const { lead,coverage,percent,capacity } = assumptions;
   const comparison = forecast(history,lead);
   const sufficient = history.length >= trainingDays;
@@ -97,25 +106,31 @@ export function projectPlan({ history, stock, minimum, orders }, assumptions, da
   }
   const timeline = [];
   let close = stock;
-  for (let i=0;i<Math.max(21,lead+coverage);i++) {
+  const projectionDays = Math.max(21,lead+coverage);
+  for (let i=0;i<Math.max(projectionDays,lead+(delay ?? 0));i++) {
     const dateKey = day(offset(date,i));
     const incoming = byDay.get(dateKey) ?? 0;
     const opening = close+incoming;
     close = opening-daily;
     timeline.push({ date:dateKey,incoming,opening,close });
   }
-  const shortage = sufficient ? timeline.find(row=>row.close < -1e-6)?.date ?? null : null;
+  // El escenario de demora amplía la lectura, sin alterar el horizonte de la propuesta nominal.
+  const nominal = timeline.slice(0,projectionDays);
+  const shortage = sufficient ? nominal.find(row=>row.close < -1e-6)?.date ?? null : null;
   const position = stock+timely;
   const belowReorder = position <= reorder;
   const shortageBeforeArrival = shortage !== null && shortage < due;
   const requested = belowReorder || shortageBeforeArrival ? Math.max(0,target-position) : 0;
   const space = capacity === null ? requested : Math.max(0,Math.floor(capacity-Math.max(0,timeline[lead].opening)+1e-6));
   const suggestion = Math.min(space,requested);
-  const aboveCapacity = capacity === null ? null : timeline.find(row=>
+  const aboveCapacity = capacity === null ? null : nominal.find(row=>
     row.opening+(row.date >= due ? suggestion : 0) > capacity+1e-6)?.date ?? null;
   return {
     comparison, rate, safety, reorder, target, stock, position, timely, overdue, due, shortage,
-    requested, suggestion, belowReorder, shortageBeforeArrival, aboveCapacity, timeline, assumptions
+    requested, suggestion, belowReorder, shortageBeforeArrival, aboveCapacity, timeline:nominal, assumptions,
+    ...(delay === null ? {} : { sensitivity:[
+      arrivalExposure(timeline,lead,date,sufficient),arrivalExposure(timeline,lead+delay,date,sufficient)
+    ] })
   };
 }
 
@@ -130,5 +145,6 @@ export function loadPlan(db, product, location, query, date = new Date()) {
     FROM order_lines l JOIN orders o ON o.id=l.order_id
     WHERE l.product=? AND o.closed=0 AND l.received<l.quantity AND (?=0 OR o.location=?)
     GROUP BY o.due ORDER BY o.due`,product,location,location);
-  return { item, ...projectPlan({ history,stock:item.stock,minimum:item.minimum,orders },scenario(query,item.lead),date) };
+  const delay = query.get('delay') ? integer(query.get('delay'),'Demora adicional',1,30) : null;
+  return { item, ...projectPlan({ history,stock:item.stock,minimum:item.minimum,orders },scenario(query,item.lead),date,delay) };
 }

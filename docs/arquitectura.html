@@ -125,7 +125,7 @@
 
     <main id="contenido">
       <header class="hero" id="inicio">
-        <div class="meta"><span>v1.3.0</span><span>Fuentes verificadas por SHA-256</span><span>Node.js 24 · SQLite</span></div>
+        <div class="meta"><span>v1.4.0</span><span>Fuentes verificadas por SHA-256</span><span>Node.js 24 · SQLite</span></div>
         <h1>Arquitectura de InventoryOps</h1>
         <p>Una orden registra un compromiso. Una recepción cambia existencias. El libro de movimientos conecta ambos hechos con la conciliación, la trazabilidad y la propuesta de reabastecimiento.</p>
         <div class="actions">
@@ -242,6 +242,7 @@ node --disable-warning=ExperimentalWarning app.mjs restore data/copia.sqlite dat
 
       <section id="planificacion">
         <h2>Planificación y compra revisable</h2>
+        <p>La comparación de demora amplía el horizonte de lectura de la proyección nominal y resume el déficit antes de cada fecha de llegada. <a href="#src-plan-delay">Cálculo de exposición</a></p>
         <p class="lead">El simulador es una lectura. El único camino de escritura sigue siendo enviar el formulario de compra con la sesión y el rol correspondientes.</p>
         <svg class="plan-diagram" viewBox="0 0 760 128" role="group" aria-label="Dependencias de cálculo y confirmación de compras">
           <path d="M160 75H198m161 0h42m161 0h39" fill="none" stroke="#6689d5" stroke-width="2"/>
@@ -338,7 +339,7 @@ node --disable-warning=ExperimentalWarning --test</code></pre>
             <p><code>package.json:1</code> · <a href="../package.json">Abrir archivo original</a></p>
             <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true">  1</span>  {
 <span class="line-no" aria-hidden="true">  2</span>    &quot;name&quot;: &quot;inventoryops&quot;,
-<span class="line-no" aria-hidden="true">  3</span>    &quot;version&quot;: &quot;1.3.0&quot;,
+<span class="line-no" aria-hidden="true">  3</span>    &quot;version&quot;: &quot;1.4.0&quot;,
 <span class="line-no" aria-hidden="true">  4</span>    &quot;private&quot;: true,
 <span class="line-no" aria-hidden="true">  5</span>    &quot;type&quot;: &quot;module&quot;,
 <span class="line-no" aria-hidden="true">  6</span>    &quot;engines&quot;: { &quot;node&quot;: &quot;&gt;=24.22.3 &lt;25&quot; },
@@ -506,11 +507,11 @@ node --disable-warning=ExperimentalWarning --test</code></pre>
           </article>
           <article class="source" id="src-form" tabindex="-1">
             <h3>Formulario y campos de control</h3>
-            <p><code>views.mjs:247</code> · <a href="../views.mjs">Abrir archivo original</a></p>
-            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true">247</span>    const form = (action, content, submit, extra = &#39;&#39;) =&gt; `&lt;form method=&quot;post&quot; action=&quot;/${action}&quot; class=&quot;form-grid&quot; ${extra}&gt;
-<span class="line-no" aria-hidden="true">248</span>      ${hidden(&#39;csrf&#39;,csrf)}${hidden(&#39;request&#39;,draft(action).request ?? key())}${hidden(&#39;back&#39;,path)}${content}
-<span class="line-no" aria-hidden="true">249</span>      ${submit ? `&lt;div class=&quot;form-actions&quot;&gt;${button(submit)}&lt;/div&gt;` : &#39;&#39;}&lt;/form&gt;`;
-<span class="line-no" aria-hidden="true">250</span>    let content = &#39;&lt;p&gt;Selecciona una sección del menú.&lt;/p&gt;&#39;;</code></pre></details>
+            <p><code>views.mjs:255</code> · <a href="../views.mjs">Abrir archivo original</a></p>
+            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true">255</span>    const form = (action, content, submit, extra = &#39;&#39;) =&gt; `&lt;form method=&quot;post&quot; action=&quot;/${action}&quot; class=&quot;form-grid&quot; ${extra}&gt;
+<span class="line-no" aria-hidden="true">256</span>      ${hidden(&#39;csrf&#39;,csrf)}${hidden(&#39;request&#39;,draft(action).request ?? key())}${hidden(&#39;back&#39;,path)}${content}
+<span class="line-no" aria-hidden="true">257</span>      ${submit ? `&lt;div class=&quot;form-actions&quot;&gt;${button(submit)}&lt;/div&gt;` : &#39;&#39;}&lt;/form&gt;`;
+<span class="line-no" aria-hidden="true">258</span>    let content = &#39;&lt;p&gt;Selecciona una sección del menú.&lt;/p&gt;&#39;;</code></pre></details>
           </article>
           <article class="source" id="src-client" tabindex="-1">
             <h3>Comportamiento del formulario en el navegador</h3>
@@ -530,54 +531,54 @@ node --disable-warning=ExperimentalWarning --test</code></pre>
           </article>
           <article class="source" id="src-move-ui" tabindex="-1">
             <h3>Interfaz de movimientos</h3>
-            <p><code>views.mjs:298</code> · <a href="../views.mjs">Abrir archivo original</a></p>
-            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true">298</span>    if (path === &#39;/movimientos&#39;) {
-<span class="line-no" aria-hidden="true">299</span>      const input = draft(&#39;move&#39;);
-<span class="line-no" aria-hidden="true">300</span>      if (editor) content = panel(&#39;Registrar movimiento&#39;, form(&#39;move&#39;,
-<span class="line-no" aria-hidden="true">301</span>        select(&#39;Tipo de movimiento&#39;,&#39;kind&#39;,Object.entries(actionLabels).slice(0,7),input.kind ?? &#39;in&#39;) +
-<span class="line-no" aria-hidden="true">302</span>        select(&#39;Producto&#39;,&#39;product&#39;,productChoices(),input.product) + select(&#39;Ubicación&#39;,&#39;location&#39;,places(),input.location) +
-<span class="line-no" aria-hidden="true">303</span>        select(&#39;Destino de transferencia&#39;,&#39;destination&#39;,places(),input.destination,true) +
-<span class="line-no" aria-hidden="true">304</span>        field(&#39;Cantidad&#39;,&#39;quantity&#39;,input.quantity,qtyAttrs) + field(&#39;Motivo o referencia&#39;,&#39;note&#39;,input.note,&#39;required maxlength=&quot;240&quot;&#39;),
-<span class="line-no" aria-hidden="true">305</span>        &#39;Registrar movimiento&#39;,&#39;data-movement&#39;));
-<span class="line-no" aria-hidden="true">306</span>      else content = &#39;&#39;;</code></pre></details>
+            <p><code>views.mjs:306</code> · <a href="../views.mjs">Abrir archivo original</a></p>
+            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true">306</span>    if (path === &#39;/movimientos&#39;) {
+<span class="line-no" aria-hidden="true">307</span>      const input = draft(&#39;move&#39;);
+<span class="line-no" aria-hidden="true">308</span>      if (editor) content = panel(&#39;Registrar movimiento&#39;, form(&#39;move&#39;,
+<span class="line-no" aria-hidden="true">309</span>        select(&#39;Tipo de movimiento&#39;,&#39;kind&#39;,Object.entries(actionLabels).slice(0,7),input.kind ?? &#39;in&#39;) +
+<span class="line-no" aria-hidden="true">310</span>        select(&#39;Producto&#39;,&#39;product&#39;,productChoices(),input.product) + select(&#39;Ubicación&#39;,&#39;location&#39;,places(),input.location) +
+<span class="line-no" aria-hidden="true">311</span>        select(&#39;Destino de transferencia&#39;,&#39;destination&#39;,places(),input.destination,true) +
+<span class="line-no" aria-hidden="true">312</span>        field(&#39;Cantidad&#39;,&#39;quantity&#39;,input.quantity,qtyAttrs) + field(&#39;Motivo o referencia&#39;,&#39;note&#39;,input.note,&#39;required maxlength=&quot;240&quot;&#39;),
+<span class="line-no" aria-hidden="true">313</span>        &#39;Registrar movimiento&#39;,&#39;data-movement&#39;));
+<span class="line-no" aria-hidden="true">314</span>      else content = &#39;&#39;;</code></pre></details>
           </article>
           <article class="source" id="src-count-ui" tabindex="-1">
             <h3>Interfaz de conciliación</h3>
-            <p><code>views.mjs:324</code> · <a href="../views.mjs">Abrir archivo original</a></p>
-            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true">324</span>    if (path === &#39;/conteos&#39;) {
-<span class="line-no" aria-hidden="true">325</span>      const input = draft(&#39;move&#39;);
-<span class="line-no" aria-hidden="true">326</span>      const product = Number(q.get(&#39;product&#39;) ?? input.product);
-<span class="line-no" aria-hidden="true">327</span>      const location = Number(q.get(&#39;location&#39;) ?? input.location);
-<span class="line-no" aria-hidden="true">328</span>      const selected = productChoices().find(([id])=&gt;id===product)?.[1];
-<span class="line-no" aria-hidden="true">329</span>      const place = places().find(([id])=&gt;id===location)?.[1];
-<span class="line-no" aria-hidden="true">330</span>      const stock = selected &amp;&amp; place ? balance(db,product,location) : null;
-<span class="line-no" aria-hidden="true">331</span>      content = (editor ? panel(&#39;Conciliar conteo físico&#39;,`&lt;form class=&quot;filters&quot;&gt;
-<span class="line-no" aria-hidden="true">332</span>        ${select(&#39;Producto&#39;,&#39;product&#39;,productChoices(),product)}${select(&#39;Ubicación&#39;,&#39;location&#39;,places(),location)}${button(&#39;Consultar saldo&#39;,&#39;secondary&#39;)}&lt;/form&gt;
-<span class="line-no" aria-hidden="true">333</span>        ${stock ? `&lt;p class=&quot;notice&quot;&gt;Saldo registrado para ${e(selected)} en ${e(place)}: &lt;strong&gt;${quantity(stock.balance)}&lt;/strong&gt;.&lt;/p&gt;` +
-<span class="line-no" aria-hidden="true">334</span>        form(&#39;move&#39;,hidden(&#39;kind&#39;,&#39;count&#39;)+hidden(&#39;product&#39;,product)+hidden(&#39;location&#39;,location)+hidden(&#39;version&#39;,stock.version)+
-<span class="line-no" aria-hidden="true">335</span>          field(&#39;Cantidad contada&#39;,&#39;quantity&#39;,options.status === 409 ? &#39;&#39; : input.quantity,qtyAttrs) + field(&#39;Motivo o referencia&#39;,&#39;note&#39;,input.note,&#39;required maxlength=&quot;240&quot;&#39;),</code></pre></details>
+            <p><code>views.mjs:332</code> · <a href="../views.mjs">Abrir archivo original</a></p>
+            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true">332</span>    if (path === &#39;/conteos&#39;) {
+<span class="line-no" aria-hidden="true">333</span>      const input = draft(&#39;move&#39;);
+<span class="line-no" aria-hidden="true">334</span>      const product = Number(q.get(&#39;product&#39;) ?? input.product);
+<span class="line-no" aria-hidden="true">335</span>      const location = Number(q.get(&#39;location&#39;) ?? input.location);
+<span class="line-no" aria-hidden="true">336</span>      const selected = productChoices().find(([id])=&gt;id===product)?.[1];
+<span class="line-no" aria-hidden="true">337</span>      const place = places().find(([id])=&gt;id===location)?.[1];
+<span class="line-no" aria-hidden="true">338</span>      const stock = selected &amp;&amp; place ? balance(db,product,location) : null;
+<span class="line-no" aria-hidden="true">339</span>      content = (editor ? panel(&#39;Conciliar conteo físico&#39;,`&lt;form class=&quot;filters&quot;&gt;
+<span class="line-no" aria-hidden="true">340</span>        ${select(&#39;Producto&#39;,&#39;product&#39;,productChoices(),product)}${select(&#39;Ubicación&#39;,&#39;location&#39;,places(),location)}${button(&#39;Consultar saldo&#39;,&#39;secondary&#39;)}&lt;/form&gt;
+<span class="line-no" aria-hidden="true">341</span>        ${stock ? `&lt;p class=&quot;notice&quot;&gt;Saldo registrado para ${e(selected)} en ${e(place)}: &lt;strong&gt;${quantity(stock.balance)}&lt;/strong&gt;.&lt;/p&gt;` +
+<span class="line-no" aria-hidden="true">342</span>        form(&#39;move&#39;,hidden(&#39;kind&#39;,&#39;count&#39;)+hidden(&#39;product&#39;,product)+hidden(&#39;location&#39;,location)+hidden(&#39;version&#39;,stock.version)+
+<span class="line-no" aria-hidden="true">343</span>          field(&#39;Cantidad contada&#39;,&#39;quantity&#39;,options.status === 409 ? &#39;&#39; : input.quantity,qtyAttrs) + field(&#39;Motivo o referencia&#39;,&#39;note&#39;,input.note,&#39;required maxlength=&quot;240&quot;&#39;),</code></pre></details>
           </article>
           <article class="source" id="src-purchase-ui" tabindex="-1">
             <h3>Interfaz de compras y estado</h3>
-            <p><code>views.mjs:340</code> · <a href="../views.mjs">Abrir archivo original</a></p>
-            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true">340</span>    if (path === &#39;/compras&#39;) {
-<span class="line-no" aria-hidden="true">341</span>      const selected = Number(q.get(&#39;orden&#39;) ?? options.order);
-<span class="line-no" aria-hidden="true">342</span>      const orders = all(db,`SELECT o.*,s.name AS supplier_name,p.place,
-<span class="line-no" aria-hidden="true">343</span>        EXISTS(SELECT 1 FROM order_lines l WHERE l.order_id=o.id AND l.received&lt;l.quantity) AS pending
-<span class="line-no" aria-hidden="true">344</span>        FROM orders o JOIN suppliers s ON s.id=o.supplier JOIN (${locationsQuery}) p ON p.id=o.location ORDER BY o.id DESC`);
-<span class="line-no" aria-hidden="true">345</span>      const state = row =&gt; row.closed ? label(&#39;Cerrada&#39;) : row.pending ? label(&#39;Pendiente&#39;,&#39;warn&#39;) : label(&#39;Recibida&#39;,&#39;good&#39;);
-<span class="line-no" aria-hidden="true">346</span>      const order = orders.find(row=&gt;row.id===selected);
-<span class="line-no" aria-hidden="true">347</span>      content = panel(&#39;Órdenes de compra&#39;,table([&#39;Orden&#39;,&#39;Proveedor&#39;,&#39;Destino&#39;,&#39;Fecha esperada&#39;,&#39;Estado&#39;],
-<span class="line-no" aria-hidden="true">348</span>        orders.filter(row =&gt; q.get(&#39;estado&#39;) !== &#39;pendiente&#39; || (!row.closed &amp;&amp; row.pending)).map(row =&gt; [
-<span class="line-no" aria-hidden="true">349</span>          link(&#39;/compras?orden=&#39;+row.id+&#39;#orden&#39;,&#39;OC-&#39;+row.id,&#39;text-link&#39;),e(row.supplier_name),e(row.place),e(row.due),state(row)
-<span class="line-no" aria-hidden="true">350</span>        ])), `&lt;div class=&quot;inline&quot;&gt;${q.get(&#39;estado&#39;) === &#39;pendiente&#39; ? link(&#39;/compras&#39;,&#39;Todas&#39;,&#39;text-link&#39;) : link(&#39;/compras?estado=pendiente&#39;,&#39;Pendientes&#39;,&#39;text-link&#39;)}</code></pre></details>
+            <p><code>views.mjs:348</code> · <a href="../views.mjs">Abrir archivo original</a></p>
+            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true">348</span>    if (path === &#39;/compras&#39;) {
+<span class="line-no" aria-hidden="true">349</span>      const selected = Number(q.get(&#39;orden&#39;) ?? options.order);
+<span class="line-no" aria-hidden="true">350</span>      const orders = all(db,`SELECT o.*,s.name AS supplier_name,p.place,
+<span class="line-no" aria-hidden="true">351</span>        EXISTS(SELECT 1 FROM order_lines l WHERE l.order_id=o.id AND l.received&lt;l.quantity) AS pending
+<span class="line-no" aria-hidden="true">352</span>        FROM orders o JOIN suppliers s ON s.id=o.supplier JOIN (${locationsQuery}) p ON p.id=o.location ORDER BY o.id DESC`);
+<span class="line-no" aria-hidden="true">353</span>      const state = row =&gt; row.closed ? label(&#39;Cerrada&#39;) : row.pending ? label(&#39;Pendiente&#39;,&#39;warn&#39;) : label(&#39;Recibida&#39;,&#39;good&#39;);
+<span class="line-no" aria-hidden="true">354</span>      const order = orders.find(row=&gt;row.id===selected);
+<span class="line-no" aria-hidden="true">355</span>      content = panel(&#39;Órdenes de compra&#39;,table([&#39;Orden&#39;,&#39;Proveedor&#39;,&#39;Destino&#39;,&#39;Fecha esperada&#39;,&#39;Estado&#39;],
+<span class="line-no" aria-hidden="true">356</span>        orders.filter(row =&gt; q.get(&#39;estado&#39;) !== &#39;pendiente&#39; || (!row.closed &amp;&amp; row.pending)).map(row =&gt; [
+<span class="line-no" aria-hidden="true">357</span>          link(&#39;/compras?orden=&#39;+row.id+&#39;#orden&#39;,&#39;OC-&#39;+row.id,&#39;text-link&#39;),e(row.supplier_name),e(row.place),e(row.due),state(row)
+<span class="line-no" aria-hidden="true">358</span>        ])), `&lt;div class=&quot;inline&quot;&gt;${q.get(&#39;estado&#39;) === &#39;pendiente&#39; ? link(&#39;/compras&#39;,&#39;Todas&#39;,&#39;text-link&#39;) : link(&#39;/compras?estado=pendiente&#39;,&#39;Pendientes&#39;,&#39;text-link&#39;)}</code></pre></details>
           </article>
           <article class="source" id="src-requisition" tabindex="-1">
             <h3>Enlace para preparar una orden</h3>
-            <p><code>views.mjs:387</code> · <a href="../views.mjs">Abrir archivo original</a></p>
-            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true">387</span>      const requisition = row &amp;&amp; editor &amp;&amp; row.suggestion &gt; 0 ? link(&#39;/compras?&#39;+new URLSearchParams({
-<span class="line-no" aria-hidden="true">388</span>        nueva:&#39;1&#39;, producto:row.id, cantidad:displayQty(row.suggestion), proveedor:row.supplierId ?? &#39;&#39;, ubicacion:q.get(&#39;location&#39;) ?? &#39;&#39;
-<span class="line-no" aria-hidden="true">389</span>      })+&#39;#nueva&#39;,&#39;Preparar orden&#39;,&#39;primary&#39;) : &#39;&#39;;</code></pre></details>
+            <p><code>views.mjs:395</code> · <a href="../views.mjs">Abrir archivo original</a></p>
+            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true">395</span>      const requisition = row &amp;&amp; editor &amp;&amp; row.suggestion &gt; 0 ? link(&#39;/compras?&#39;+new URLSearchParams({
+<span class="line-no" aria-hidden="true">396</span>        nueva:&#39;1&#39;, producto:row.id, cantidad:displayQty(row.suggestion), proveedor:row.supplierId ?? &#39;&#39;, ubicacion:q.get(&#39;location&#39;) ?? &#39;&#39;
+<span class="line-no" aria-hidden="true">397</span>      })+&#39;#nueva&#39;,&#39;Preparar orden&#39;,&#39;primary&#39;) : &#39;&#39;;</code></pre></details>
           </article>
           <article class="source" id="src-escape" tabindex="-1">
             <h3>Escape HTML de valores</h3>
@@ -851,20 +852,20 @@ node --disable-warning=ExperimentalWarning --test</code></pre>
           </article>
           <article class="source" id="src-plan-load" tabindex="-1">
             <h3>Lectura del ámbito y recepciones</h3>
-            <p><code>planning.mjs:122</code> · <a href="../planning.mjs">Abrir archivo original</a></p>
-            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true">122</span>  export function loadPlan(db, product, location, query, date = new Date()) {
-<span class="line-no" aria-hidden="true">123</span>    const item = analyze(db,location,date,product)[0];
-<span class="line-no" aria-hidden="true">124</span>    if (!item) return null;
-<span class="line-no" aria-hidden="true">125</span>    const first = one(db,`SELECT MIN(o.at) AS at
-<span class="line-no" aria-hidden="true">126</span>      FROM ledger l JOIN operations o ON o.id=l.operation WHERE l.product=? AND (?=0 OR l.location=?)`,
-<span class="line-no" aria-hidden="true">127</span>    product,location,location).at?.slice(0,10);
-<span class="line-no" aria-hidden="true">128</span>    const history = item.daily.filter(row=&gt;first &amp;&amp; row.date&gt;=first).map(row=&gt;row.quantity);
-<span class="line-no" aria-hidden="true">129</span>    const orders = all(db,`SELECT o.due,SUM(l.quantity-l.received) AS quantity
-<span class="line-no" aria-hidden="true">130</span>      FROM order_lines l JOIN orders o ON o.id=l.order_id
-<span class="line-no" aria-hidden="true">131</span>      WHERE l.product=? AND o.closed=0 AND l.received&lt;l.quantity AND (?=0 OR o.location=?)
-<span class="line-no" aria-hidden="true">132</span>      GROUP BY o.due ORDER BY o.due`,product,location,location);
-<span class="line-no" aria-hidden="true">133</span>    return { item, ...projectPlan({ history,stock:item.stock,minimum:item.minimum,orders },scenario(query,item.lead),date) };
-<span class="line-no" aria-hidden="true">134</span>  }</code></pre></details>
+            <p><code>planning.mjs:137</code> · <a href="../planning.mjs">Abrir archivo original</a></p>
+            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true">137</span>  export function loadPlan(db, product, location, query, date = new Date()) {
+<span class="line-no" aria-hidden="true">138</span>    const item = analyze(db,location,date,product)[0];
+<span class="line-no" aria-hidden="true">139</span>    if (!item) return null;
+<span class="line-no" aria-hidden="true">140</span>    const first = one(db,`SELECT MIN(o.at) AS at
+<span class="line-no" aria-hidden="true">141</span>      FROM ledger l JOIN operations o ON o.id=l.operation WHERE l.product=? AND (?=0 OR l.location=?)`,
+<span class="line-no" aria-hidden="true">142</span>    product,location,location).at?.slice(0,10);
+<span class="line-no" aria-hidden="true">143</span>    const history = item.daily.filter(row=&gt;first &amp;&amp; row.date&gt;=first).map(row=&gt;row.quantity);
+<span class="line-no" aria-hidden="true">144</span>    const orders = all(db,`SELECT o.due,SUM(l.quantity-l.received) AS quantity
+<span class="line-no" aria-hidden="true">145</span>      FROM order_lines l JOIN orders o ON o.id=l.order_id
+<span class="line-no" aria-hidden="true">146</span>      WHERE l.product=? AND o.closed=0 AND l.received&lt;l.quantity AND (?=0 OR o.location=?)
+<span class="line-no" aria-hidden="true">147</span>      GROUP BY o.due ORDER BY o.due`,product,location,location);
+<span class="line-no" aria-hidden="true">148</span>    const delay = query.get(&#39;delay&#39;) ? integer(query.get(&#39;delay&#39;),&#39;Demora adicional&#39;,1,30) : null;
+<span class="line-no" aria-hidden="true">149</span>    return { item, ...projectPlan({ history,stock:item.stock,minimum:item.minimum,orders },scenario(query,item.lead),date,delay) };</code></pre></details>
           </article>
           <article class="source" id="src-plan-forecast" tabindex="-1">
             <h3>Cortes temporales y error de ambos métodos</h3>
@@ -924,32 +925,45 @@ node --disable-warning=ExperimentalWarning --test</code></pre>
           </article>
           <article class="source" id="src-plan-project" tabindex="-1">
             <h3>Proyección por día y límite de capacidad</h3>
-            <p><code>planning.mjs:98</code> · <a href="../planning.mjs">Abrir archivo original</a></p>
-            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true"> 98</span>    const timeline = [];
-<span class="line-no" aria-hidden="true"> 99</span>    let close = stock;
-<span class="line-no" aria-hidden="true">100</span>    for (let i=0;i&lt;Math.max(21,lead+coverage);i++) {
-<span class="line-no" aria-hidden="true">101</span>      const dateKey = day(offset(date,i));
-<span class="line-no" aria-hidden="true">102</span>      const incoming = byDay.get(dateKey) ?? 0;
-<span class="line-no" aria-hidden="true">103</span>      const opening = close+incoming;
-<span class="line-no" aria-hidden="true">104</span>      close = opening-daily;
-<span class="line-no" aria-hidden="true">105</span>      timeline.push({ date:dateKey,incoming,opening,close });
-<span class="line-no" aria-hidden="true">106</span>    }
-<span class="line-no" aria-hidden="true">107</span>    const shortage = sufficient ? timeline.find(row=&gt;row.close &lt; -1e-6)?.date ?? null : null;
-<span class="line-no" aria-hidden="true">108</span>    const position = stock+timely;
-<span class="line-no" aria-hidden="true">109</span>    const belowReorder = position &lt;= reorder;
-<span class="line-no" aria-hidden="true">110</span>    const shortageBeforeArrival = shortage !== null &amp;&amp; shortage &lt; due;
-<span class="line-no" aria-hidden="true">111</span>    const requested = belowReorder || shortageBeforeArrival ? Math.max(0,target-position) : 0;
-<span class="line-no" aria-hidden="true">112</span>    const space = capacity === null ? requested : Math.max(0,Math.floor(capacity-Math.max(0,timeline[lead].opening)+1e-6));
-<span class="line-no" aria-hidden="true">113</span>    const suggestion = Math.min(space,requested);
-<span class="line-no" aria-hidden="true">114</span>    const aboveCapacity = capacity === null ? null : timeline.find(row=&gt;
-<span class="line-no" aria-hidden="true">115</span>      row.opening+(row.date &gt;= due ? suggestion : 0) &gt; capacity+1e-6)?.date ?? null;
-<span class="line-no" aria-hidden="true">116</span>    return {
-<span class="line-no" aria-hidden="true">117</span>      comparison, rate, safety, reorder, target, stock, position, timely, overdue, due, shortage,
-<span class="line-no" aria-hidden="true">118</span>      requested, suggestion, belowReorder, shortageBeforeArrival, aboveCapacity, timeline, assumptions
-<span class="line-no" aria-hidden="true">119</span>    };
-<span class="line-no" aria-hidden="true">120</span>  }
-<span class="line-no" aria-hidden="true">121</span>
-<span class="line-no" aria-hidden="true">122</span>  export function loadPlan(db, product, location, query, date = new Date()) {</code></pre></details>
+            <p><code>planning.mjs:107</code> · <a href="../planning.mjs">Abrir archivo original</a></p>
+            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true">107</span>    const timeline = [];
+<span class="line-no" aria-hidden="true">108</span>    let close = stock;
+<span class="line-no" aria-hidden="true">109</span>    const projectionDays = Math.max(21,lead+coverage);
+<span class="line-no" aria-hidden="true">110</span>    for (let i=0;i&lt;Math.max(projectionDays,lead+(delay ?? 0));i++) {
+<span class="line-no" aria-hidden="true">111</span>      const dateKey = day(offset(date,i));
+<span class="line-no" aria-hidden="true">112</span>      const incoming = byDay.get(dateKey) ?? 0;
+<span class="line-no" aria-hidden="true">113</span>      const opening = close+incoming;
+<span class="line-no" aria-hidden="true">114</span>      close = opening-daily;
+<span class="line-no" aria-hidden="true">115</span>      timeline.push({ date:dateKey,incoming,opening,close });
+<span class="line-no" aria-hidden="true">116</span>    }
+<span class="line-no" aria-hidden="true">117</span>    // El escenario de demora amplía la lectura, sin alterar el horizonte de la propuesta nominal.
+<span class="line-no" aria-hidden="true">118</span>    const nominal = timeline.slice(0,projectionDays);
+<span class="line-no" aria-hidden="true">119</span>    const shortage = sufficient ? nominal.find(row=&gt;row.close &lt; -1e-6)?.date ?? null : null;
+<span class="line-no" aria-hidden="true">120</span>    const position = stock+timely;
+<span class="line-no" aria-hidden="true">121</span>    const belowReorder = position &lt;= reorder;
+<span class="line-no" aria-hidden="true">122</span>    const shortageBeforeArrival = shortage !== null &amp;&amp; shortage &lt; due;
+<span class="line-no" aria-hidden="true">123</span>    const requested = belowReorder || shortageBeforeArrival ? Math.max(0,target-position) : 0;
+<span class="line-no" aria-hidden="true">124</span>    const space = capacity === null ? requested : Math.max(0,Math.floor(capacity-Math.max(0,timeline[lead].opening)+1e-6));
+<span class="line-no" aria-hidden="true">125</span>    const suggestion = Math.min(space,requested);
+<span class="line-no" aria-hidden="true">126</span>    const aboveCapacity = capacity === null ? null : nominal.find(row=&gt;
+<span class="line-no" aria-hidden="true">127</span>      row.opening+(row.date &gt;= due ? suggestion : 0) &gt; capacity+1e-6)?.date ?? null;
+<span class="line-no" aria-hidden="true">128</span>    return {
+<span class="line-no" aria-hidden="true">129</span>      comparison, rate, safety, reorder, target, stock, position, timely, overdue, due, shortage,
+<span class="line-no" aria-hidden="true">130</span>      requested, suggestion, belowReorder, shortageBeforeArrival, aboveCapacity, timeline:nominal, assumptions,
+<span class="line-no" aria-hidden="true">131</span>      ...(delay === null ? {} : { sensitivity:[</code></pre></details>
+          </article>
+          <article class="source" id="src-plan-delay" tabindex="-1">
+            <h3>Exposición antes de cada llegada</h3>
+            <p><code>planning.mjs:73</code> · <a href="../planning.mjs">Abrir archivo original</a></p>
+            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true"> 73</span>  function arrivalExposure(timeline, lead, date, sufficient) {
+<span class="line-no" aria-hidden="true"> 74</span>    const beforeArrival = timeline.slice(0,lead);
+<span class="line-no" aria-hidden="true"> 75</span>    const firstShortage = sufficient ? beforeArrival.find(row=&gt;row.close &lt; -1e-6)?.date ?? null : null;
+<span class="line-no" aria-hidden="true"> 76</span>    return {
+<span class="line-no" aria-hidden="true"> 77</span>      due:day(offset(date,lead)), firstShortage,
+<span class="line-no" aria-hidden="true"> 78</span>      peakDeficit:sufficient ? Math.max(0,...beforeArrival.map(row=&gt;-row.close)) : null
+<span class="line-no" aria-hidden="true"> 79</span>    };
+<span class="line-no" aria-hidden="true"> 80</span>  }
+<span class="line-no" aria-hidden="true"> 81</span></code></pre></details>
           </article>
           <article class="source" id="src-plan-test" tabindex="-1">
             <h3>Prueba de aislamiento temporal</h3>

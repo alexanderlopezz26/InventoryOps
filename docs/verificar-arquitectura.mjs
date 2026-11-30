@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 
-const version = '1.3.0';
+const version = '1.4.0';
 const root = new URL('../',import.meta.url);
 const document = new URL('./arquitectura.html',import.meta.url);
 const manifest = new URL('./fuentes.sha256.json',import.meta.url);
@@ -46,6 +46,7 @@ const references = [
   ['plan-forecast','Cortes temporales y error de ambos métodos','planning.mjs',27,31,'export function forecast('],
   ['plan-sba','Demanda intermitente con Croston-SBA','planning.mjs',13,17,'export function intermittentRate('],
   ['plan-project','Proyección por día y límite de capacidad','planning.mjs',89,25,'const timeline ='],
+  ['plan-delay','Exposición antes de cada llegada','planning.mjs',73,9,'function arrivalExposure('],
   ['plan-test','Prueba de aislamiento temporal','test/planning.test.mjs',6,10,"test('rolling forecasts"],
   ['portfolio-ui','Formulario y comparación de presupuestos','views.mjs',108,19,'function portfolioPage('],
   ['portfolio-load','Instantánea de propuestas por ubicación','portfolio.mjs',41,32,'export function loadPortfolio('],

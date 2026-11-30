@@ -153,12 +153,14 @@ try {
   await heading('Comparación histórica');
   await value(`document.querySelector('input[name=lead]').value='14';
     document.querySelector('input[name=demand]').value='250';
+    document.querySelector('input[name=delay]').value='7';
     document.querySelector('input[name=capacity]').focus(); true`);
   await keys('Tab','Tab',9);
   assert.equal(await value('document.activeElement.textContent'),'Simular escenario');
   await keys('Enter','Enter',13);
   await waitFor('new URLSearchParams(location.search).get("demand") === "250" && document.body?.innerText.includes("Comparación histórica")');
   await heading('Revisar propuesta de compra');
+  await heading('Sensibilidad a una demora');
   await capture('02-escenario.png');
   if (evidence) {
     await value('document.querySelector(".projection-chart").closest("section").scrollIntoView(); true');

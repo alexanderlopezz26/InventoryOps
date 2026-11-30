@@ -4,7 +4,7 @@ Aplicación local en español para registrar existencias, conciliar almacenes y 
 
 El servidor y las vistas usan JavaScript con Node.js y el módulo integrado `node:sqlite`. La interfaz combina HTML, CSS y JavaScript nativo.
 
-Versión `1.3.0` en la rama principal. La compra conjunta usa el mismo esquema SQLite que las entregas anteriores.
+Versión `1.4.0`. La planificación conserva el esquema SQLite de las entregas anteriores.
 
 ## Inicio rápido
 
@@ -60,6 +60,8 @@ Usa `INVENTORY_PORT` para elegir otro puerto. Abre siempre la dirección `127.0.
 Los resultados dependen del historial local y de los pedidos que siguen abiertos. Con menos de 28 días completos desde el primer movimiento del ámbito, el cálculo usa el mínimo manual. Las recepciones vencidas se muestran aparte. Los datos de demostración sirven para practicar, y los errores históricos por SKU sirven para comparar métodos en ese historial.
 
 En **Cómo se calcula la compra** puedes revisar qué activó la recomendación y cuánto se necesita antes de aplicar la capacidad. El stock de seguridad es un margen estimado a partir de salidas registradas. La incertidumbre del proveedor, la demanda perdida por desabasto y la capacidad compartida quedan fuera del cálculo.
+
+Introduce **7** en **Demora adicional de una nueva compra** para comparar el primer faltante y el mayor déficit al cierre antes de la llegada nominal y retrasada. Cambia la demanda relativa para repetir el análisis con otro supuesto de consumo. La fecha y cantidad del formulario de compra siguen siendo las de la propuesta nominal. El [experimento reproducible](docs/REVIEW_HANDOFF.md#resultados-experimentales) documenta la diferencia entre demanda sintética y salidas observadas.
 
 ### Comparar compras conjuntas
 

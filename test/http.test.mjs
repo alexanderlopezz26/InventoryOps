@@ -85,6 +85,10 @@ test('HTTP journey, roles, request validation, CSV and verified recovery',async 
   assert.doesNotMatch(noCapacity,/Revisar propuesta de compra/);
   const proposed = planHtml.match(/href="([^"]+)">Revisar propuesta de compra/);
   assert(proposed,'El escenario de alta demanda debe ofrecer una propuesta.');
+  const delayed = await (await get(planPath+'&delay=7')).text();
+  assert(delayed.includes('Sensibilidad a una demora'));
+  assert(delayed.includes(proposed[0]));
+  assert((await (await get(planPath+'&delay=31')).text()).includes('Demora adicional debe estar entre 1 y 30'));
   const proposal = proposed[1].replaceAll('&amp;','&');
   const proposalPage = await (await get(proposal)).text();
   assert.match(proposalPage,/Nueva orden de compra/);
