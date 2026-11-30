@@ -254,6 +254,7 @@ node --disable-warning=ExperimentalWarning app.mjs restore data/copia.sqlite dat
         <div class="grid">
           <article class="card"><h3>Comparación temporal</h3><p>La media de 28 días es el baseline. Croston-SBA estima por separado tamaño e intervalo de salidas. Cuando aplica, ambas alternativas se puntúan en los mismos orígenes, con el plazo como horizonte. Cada corte entrena con días anteriores y se compara con la demanda acumulada posterior.</p><div class="refs"><a href="#src-plan-forecast">Evaluación temporal</a><a href="#src-plan-sba">SBA</a><a href="#src-plan-test">Oráculo numérico</a></div></article>
           <article class="card"><h3>Fechas y capacidad</h3><p>Los pedidos abiertos se aplican en su fecha. Las recepciones vencidas se excluyen del cálculo. El simulador identifica el primer faltante, limita la cantidad por espacio al recibir e identifica excesos posteriores como señales a revisar. Un enlace abre la orden con datos de la propuesta.</p><div class="refs"><a href="#src-plan-load">Lectura del ámbito</a><a href="#src-plan-project">Simulación y límite</a><a href="#src-purchase">Confirmación</a></div></article>
+          <article class="card"><h3>Lectura de la recomendación</h3><p>La vista comparte con el cálculo las condiciones de reorden y faltante anticipado. El detalle de compra explica la posición en plazo, el objetivo, la necesidad antes de capacidad y el margen de seguridad.</p><div class="refs"><a href="#src-plan-project">Regla de compra</a><a href="#src-plan-ui">Vista del escenario</a></div></article>
         </div>
       </section>
 
@@ -504,11 +505,11 @@ node --disable-warning=ExperimentalWarning --test</code></pre>
           </article>
           <article class="source" id="src-form" tabindex="-1">
             <h3>Formulario y campos de control</h3>
-            <p><code>views.mjs:190</code> · <a href="../views.mjs">Abrir archivo original</a></p>
-            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true">190</span>    const form = (action, content, submit, extra = &#39;&#39;) =&gt; `&lt;form method=&quot;post&quot; action=&quot;/${action}&quot; class=&quot;form-grid&quot; ${extra}&gt;
-<span class="line-no" aria-hidden="true">191</span>      ${hidden(&#39;csrf&#39;,csrf)}${hidden(&#39;request&#39;,draft(action).request ?? key())}${hidden(&#39;back&#39;,path)}${content}
-<span class="line-no" aria-hidden="true">192</span>      ${submit ? `&lt;div class=&quot;form-actions&quot;&gt;${button(submit)}&lt;/div&gt;` : &#39;&#39;}&lt;/form&gt;`;
-<span class="line-no" aria-hidden="true">193</span>    let content = &#39;&lt;p&gt;Selecciona una sección del menú.&lt;/p&gt;&#39;;</code></pre></details>
+            <p><code>views.mjs:201</code> · <a href="../views.mjs">Abrir archivo original</a></p>
+            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true">201</span>    const form = (action, content, submit, extra = &#39;&#39;) =&gt; `&lt;form method=&quot;post&quot; action=&quot;/${action}&quot; class=&quot;form-grid&quot; ${extra}&gt;
+<span class="line-no" aria-hidden="true">202</span>      ${hidden(&#39;csrf&#39;,csrf)}${hidden(&#39;request&#39;,draft(action).request ?? key())}${hidden(&#39;back&#39;,path)}${content}
+<span class="line-no" aria-hidden="true">203</span>      ${submit ? `&lt;div class=&quot;form-actions&quot;&gt;${button(submit)}&lt;/div&gt;` : &#39;&#39;}&lt;/form&gt;`;
+<span class="line-no" aria-hidden="true">204</span>    let content = &#39;&lt;p&gt;Selecciona una sección del menú.&lt;/p&gt;&#39;;</code></pre></details>
           </article>
           <article class="source" id="src-client" tabindex="-1">
             <h3>Comportamiento del formulario en el navegador</h3>
@@ -528,54 +529,54 @@ node --disable-warning=ExperimentalWarning --test</code></pre>
           </article>
           <article class="source" id="src-move-ui" tabindex="-1">
             <h3>Interfaz de movimientos</h3>
-            <p><code>views.mjs:241</code> · <a href="../views.mjs">Abrir archivo original</a></p>
-            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true">241</span>    if (path === &#39;/movimientos&#39;) {
-<span class="line-no" aria-hidden="true">242</span>      const input = draft(&#39;move&#39;);
-<span class="line-no" aria-hidden="true">243</span>      if (editor) content = panel(&#39;Registrar movimiento&#39;, form(&#39;move&#39;,
-<span class="line-no" aria-hidden="true">244</span>        select(&#39;Tipo de movimiento&#39;,&#39;kind&#39;,Object.entries(actionLabels).slice(0,7),input.kind ?? &#39;in&#39;) +
-<span class="line-no" aria-hidden="true">245</span>        select(&#39;Producto&#39;,&#39;product&#39;,productChoices(),input.product) + select(&#39;Ubicación&#39;,&#39;location&#39;,places(),input.location) +
-<span class="line-no" aria-hidden="true">246</span>        select(&#39;Destino de transferencia&#39;,&#39;destination&#39;,places(),input.destination,true) +
-<span class="line-no" aria-hidden="true">247</span>        field(&#39;Cantidad&#39;,&#39;quantity&#39;,input.quantity,qtyAttrs) + field(&#39;Motivo o referencia&#39;,&#39;note&#39;,input.note,&#39;required maxlength=&quot;240&quot;&#39;),
-<span class="line-no" aria-hidden="true">248</span>        &#39;Registrar movimiento&#39;,&#39;data-movement&#39;));
-<span class="line-no" aria-hidden="true">249</span>      else content = &#39;&#39;;</code></pre></details>
+            <p><code>views.mjs:252</code> · <a href="../views.mjs">Abrir archivo original</a></p>
+            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true">252</span>    if (path === &#39;/movimientos&#39;) {
+<span class="line-no" aria-hidden="true">253</span>      const input = draft(&#39;move&#39;);
+<span class="line-no" aria-hidden="true">254</span>      if (editor) content = panel(&#39;Registrar movimiento&#39;, form(&#39;move&#39;,
+<span class="line-no" aria-hidden="true">255</span>        select(&#39;Tipo de movimiento&#39;,&#39;kind&#39;,Object.entries(actionLabels).slice(0,7),input.kind ?? &#39;in&#39;) +
+<span class="line-no" aria-hidden="true">256</span>        select(&#39;Producto&#39;,&#39;product&#39;,productChoices(),input.product) + select(&#39;Ubicación&#39;,&#39;location&#39;,places(),input.location) +
+<span class="line-no" aria-hidden="true">257</span>        select(&#39;Destino de transferencia&#39;,&#39;destination&#39;,places(),input.destination,true) +
+<span class="line-no" aria-hidden="true">258</span>        field(&#39;Cantidad&#39;,&#39;quantity&#39;,input.quantity,qtyAttrs) + field(&#39;Motivo o referencia&#39;,&#39;note&#39;,input.note,&#39;required maxlength=&quot;240&quot;&#39;),
+<span class="line-no" aria-hidden="true">259</span>        &#39;Registrar movimiento&#39;,&#39;data-movement&#39;));
+<span class="line-no" aria-hidden="true">260</span>      else content = &#39;&#39;;</code></pre></details>
           </article>
           <article class="source" id="src-count-ui" tabindex="-1">
             <h3>Interfaz de conciliación</h3>
-            <p><code>views.mjs:267</code> · <a href="../views.mjs">Abrir archivo original</a></p>
-            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true">267</span>    if (path === &#39;/conteos&#39;) {
-<span class="line-no" aria-hidden="true">268</span>      const input = draft(&#39;move&#39;);
-<span class="line-no" aria-hidden="true">269</span>      const product = Number(q.get(&#39;product&#39;) ?? input.product);
-<span class="line-no" aria-hidden="true">270</span>      const location = Number(q.get(&#39;location&#39;) ?? input.location);
-<span class="line-no" aria-hidden="true">271</span>      const selected = productChoices().find(([id])=&gt;id===product)?.[1];
-<span class="line-no" aria-hidden="true">272</span>      const place = places().find(([id])=&gt;id===location)?.[1];
-<span class="line-no" aria-hidden="true">273</span>      const stock = selected &amp;&amp; place ? balance(db,product,location) : null;
-<span class="line-no" aria-hidden="true">274</span>      content = (editor ? panel(&#39;Conciliar conteo físico&#39;,`&lt;form class=&quot;filters&quot;&gt;
-<span class="line-no" aria-hidden="true">275</span>        ${select(&#39;Producto&#39;,&#39;product&#39;,productChoices(),product)}${select(&#39;Ubicación&#39;,&#39;location&#39;,places(),location)}${button(&#39;Consultar saldo&#39;,&#39;secondary&#39;)}&lt;/form&gt;
-<span class="line-no" aria-hidden="true">276</span>        ${stock ? `&lt;p class=&quot;notice&quot;&gt;Saldo registrado para ${e(selected)} en ${e(place)}: &lt;strong&gt;${quantity(stock.balance)}&lt;/strong&gt;.&lt;/p&gt;` +
-<span class="line-no" aria-hidden="true">277</span>        form(&#39;move&#39;,hidden(&#39;kind&#39;,&#39;count&#39;)+hidden(&#39;product&#39;,product)+hidden(&#39;location&#39;,location)+hidden(&#39;version&#39;,stock.version)+
-<span class="line-no" aria-hidden="true">278</span>          field(&#39;Cantidad contada&#39;,&#39;quantity&#39;,options.status === 409 ? &#39;&#39; : input.quantity,qtyAttrs) + field(&#39;Motivo o referencia&#39;,&#39;note&#39;,input.note,&#39;required maxlength=&quot;240&quot;&#39;),</code></pre></details>
+            <p><code>views.mjs:278</code> · <a href="../views.mjs">Abrir archivo original</a></p>
+            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true">278</span>    if (path === &#39;/conteos&#39;) {
+<span class="line-no" aria-hidden="true">279</span>      const input = draft(&#39;move&#39;);
+<span class="line-no" aria-hidden="true">280</span>      const product = Number(q.get(&#39;product&#39;) ?? input.product);
+<span class="line-no" aria-hidden="true">281</span>      const location = Number(q.get(&#39;location&#39;) ?? input.location);
+<span class="line-no" aria-hidden="true">282</span>      const selected = productChoices().find(([id])=&gt;id===product)?.[1];
+<span class="line-no" aria-hidden="true">283</span>      const place = places().find(([id])=&gt;id===location)?.[1];
+<span class="line-no" aria-hidden="true">284</span>      const stock = selected &amp;&amp; place ? balance(db,product,location) : null;
+<span class="line-no" aria-hidden="true">285</span>      content = (editor ? panel(&#39;Conciliar conteo físico&#39;,`&lt;form class=&quot;filters&quot;&gt;
+<span class="line-no" aria-hidden="true">286</span>        ${select(&#39;Producto&#39;,&#39;product&#39;,productChoices(),product)}${select(&#39;Ubicación&#39;,&#39;location&#39;,places(),location)}${button(&#39;Consultar saldo&#39;,&#39;secondary&#39;)}&lt;/form&gt;
+<span class="line-no" aria-hidden="true">287</span>        ${stock ? `&lt;p class=&quot;notice&quot;&gt;Saldo registrado para ${e(selected)} en ${e(place)}: &lt;strong&gt;${quantity(stock.balance)}&lt;/strong&gt;.&lt;/p&gt;` +
+<span class="line-no" aria-hidden="true">288</span>        form(&#39;move&#39;,hidden(&#39;kind&#39;,&#39;count&#39;)+hidden(&#39;product&#39;,product)+hidden(&#39;location&#39;,location)+hidden(&#39;version&#39;,stock.version)+
+<span class="line-no" aria-hidden="true">289</span>          field(&#39;Cantidad contada&#39;,&#39;quantity&#39;,options.status === 409 ? &#39;&#39; : input.quantity,qtyAttrs) + field(&#39;Motivo o referencia&#39;,&#39;note&#39;,input.note,&#39;required maxlength=&quot;240&quot;&#39;),</code></pre></details>
           </article>
           <article class="source" id="src-purchase-ui" tabindex="-1">
             <h3>Interfaz de compras y estado</h3>
-            <p><code>views.mjs:283</code> · <a href="../views.mjs">Abrir archivo original</a></p>
-            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true">283</span>    if (path === &#39;/compras&#39;) {
-<span class="line-no" aria-hidden="true">284</span>      const selected = Number(q.get(&#39;orden&#39;) ?? options.order);
-<span class="line-no" aria-hidden="true">285</span>      const orders = all(db,`SELECT o.*,s.name AS supplier_name,p.place,
-<span class="line-no" aria-hidden="true">286</span>        EXISTS(SELECT 1 FROM order_lines l WHERE l.order_id=o.id AND l.received&lt;l.quantity) AS pending
-<span class="line-no" aria-hidden="true">287</span>        FROM orders o JOIN suppliers s ON s.id=o.supplier JOIN (${locationsQuery}) p ON p.id=o.location ORDER BY o.id DESC`);
-<span class="line-no" aria-hidden="true">288</span>      const state = row =&gt; row.closed ? label(&#39;Cerrada&#39;) : row.pending ? label(&#39;Pendiente&#39;,&#39;warn&#39;) : label(&#39;Recibida&#39;,&#39;good&#39;);
-<span class="line-no" aria-hidden="true">289</span>      const order = orders.find(row=&gt;row.id===selected);
-<span class="line-no" aria-hidden="true">290</span>      content = panel(&#39;Órdenes de compra&#39;,table([&#39;Orden&#39;,&#39;Proveedor&#39;,&#39;Destino&#39;,&#39;Fecha esperada&#39;,&#39;Estado&#39;],
-<span class="line-no" aria-hidden="true">291</span>        orders.filter(row =&gt; q.get(&#39;estado&#39;) !== &#39;pendiente&#39; || (!row.closed &amp;&amp; row.pending)).map(row =&gt; [
-<span class="line-no" aria-hidden="true">292</span>          link(&#39;/compras?orden=&#39;+row.id+&#39;#orden&#39;,&#39;OC-&#39;+row.id,&#39;text-link&#39;),e(row.supplier_name),e(row.place),e(row.due),state(row)
-<span class="line-no" aria-hidden="true">293</span>        ])), `&lt;div class=&quot;inline&quot;&gt;${q.get(&#39;estado&#39;) === &#39;pendiente&#39; ? link(&#39;/compras&#39;,&#39;Todas&#39;,&#39;text-link&#39;) : link(&#39;/compras?estado=pendiente&#39;,&#39;Pendientes&#39;,&#39;text-link&#39;)}</code></pre></details>
+            <p><code>views.mjs:294</code> · <a href="../views.mjs">Abrir archivo original</a></p>
+            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true">294</span>    if (path === &#39;/compras&#39;) {
+<span class="line-no" aria-hidden="true">295</span>      const selected = Number(q.get(&#39;orden&#39;) ?? options.order);
+<span class="line-no" aria-hidden="true">296</span>      const orders = all(db,`SELECT o.*,s.name AS supplier_name,p.place,
+<span class="line-no" aria-hidden="true">297</span>        EXISTS(SELECT 1 FROM order_lines l WHERE l.order_id=o.id AND l.received&lt;l.quantity) AS pending
+<span class="line-no" aria-hidden="true">298</span>        FROM orders o JOIN suppliers s ON s.id=o.supplier JOIN (${locationsQuery}) p ON p.id=o.location ORDER BY o.id DESC`);
+<span class="line-no" aria-hidden="true">299</span>      const state = row =&gt; row.closed ? label(&#39;Cerrada&#39;) : row.pending ? label(&#39;Pendiente&#39;,&#39;warn&#39;) : label(&#39;Recibida&#39;,&#39;good&#39;);
+<span class="line-no" aria-hidden="true">300</span>      const order = orders.find(row=&gt;row.id===selected);
+<span class="line-no" aria-hidden="true">301</span>      content = panel(&#39;Órdenes de compra&#39;,table([&#39;Orden&#39;,&#39;Proveedor&#39;,&#39;Destino&#39;,&#39;Fecha esperada&#39;,&#39;Estado&#39;],
+<span class="line-no" aria-hidden="true">302</span>        orders.filter(row =&gt; q.get(&#39;estado&#39;) !== &#39;pendiente&#39; || (!row.closed &amp;&amp; row.pending)).map(row =&gt; [
+<span class="line-no" aria-hidden="true">303</span>          link(&#39;/compras?orden=&#39;+row.id+&#39;#orden&#39;,&#39;OC-&#39;+row.id,&#39;text-link&#39;),e(row.supplier_name),e(row.place),e(row.due),state(row)
+<span class="line-no" aria-hidden="true">304</span>        ])), `&lt;div class=&quot;inline&quot;&gt;${q.get(&#39;estado&#39;) === &#39;pendiente&#39; ? link(&#39;/compras&#39;,&#39;Todas&#39;,&#39;text-link&#39;) : link(&#39;/compras?estado=pendiente&#39;,&#39;Pendientes&#39;,&#39;text-link&#39;)}</code></pre></details>
           </article>
           <article class="source" id="src-requisition" tabindex="-1">
             <h3>Enlace para preparar una orden</h3>
-            <p><code>views.mjs:330</code> · <a href="../views.mjs">Abrir archivo original</a></p>
-            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true">330</span>      const requisition = row &amp;&amp; editor &amp;&amp; row.suggestion &gt; 0 ? link(&#39;/compras?&#39;+new URLSearchParams({
-<span class="line-no" aria-hidden="true">331</span>        nueva:&#39;1&#39;, producto:row.id, cantidad:displayQty(row.suggestion), proveedor:row.supplierId ?? &#39;&#39;, ubicacion:q.get(&#39;location&#39;) ?? &#39;&#39;
-<span class="line-no" aria-hidden="true">332</span>      })+&#39;#nueva&#39;,&#39;Preparar orden&#39;,&#39;primary&#39;) : &#39;&#39;;</code></pre></details>
+            <p><code>views.mjs:341</code> · <a href="../views.mjs">Abrir archivo original</a></p>
+            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true">341</span>      const requisition = row &amp;&amp; editor &amp;&amp; row.suggestion &gt; 0 ? link(&#39;/compras?&#39;+new URLSearchParams({
+<span class="line-no" aria-hidden="true">342</span>        nueva:&#39;1&#39;, producto:row.id, cantidad:displayQty(row.suggestion), proveedor:row.supplierId ?? &#39;&#39;, ubicacion:q.get(&#39;location&#39;) ?? &#39;&#39;
+<span class="line-no" aria-hidden="true">343</span>      })+&#39;#nueva&#39;,&#39;Preparar orden&#39;,&#39;primary&#39;) : &#39;&#39;;</code></pre></details>
           </article>
           <article class="source" id="src-escape" tabindex="-1">
             <h3>Escape HTML de valores</h3>
@@ -849,105 +850,105 @@ node --disable-warning=ExperimentalWarning --test</code></pre>
           </article>
           <article class="source" id="src-plan-load" tabindex="-1">
             <h3>Lectura del ámbito y recepciones</h3>
-            <p><code>planning.mjs:118</code> · <a href="../planning.mjs">Abrir archivo original</a></p>
-            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true">118</span>  export function loadPlan(db, product, location, query, date = new Date()) {
-<span class="line-no" aria-hidden="true">119</span>    const item = analyze(db,location,date,product)[0];
-<span class="line-no" aria-hidden="true">120</span>    if (!item) return null;
-<span class="line-no" aria-hidden="true">121</span>    const first = one(db,`SELECT MIN(o.at) AS at
-<span class="line-no" aria-hidden="true">122</span>      FROM ledger l JOIN operations o ON o.id=l.operation WHERE l.product=? AND (?=0 OR l.location=?)`,
-<span class="line-no" aria-hidden="true">123</span>    product,location,location).at?.slice(0,10);
-<span class="line-no" aria-hidden="true">124</span>    const history = item.daily.filter(row=&gt;first &amp;&amp; row.date&gt;=first).map(row=&gt;row.quantity);
-<span class="line-no" aria-hidden="true">125</span>    const orders = all(db,`SELECT o.due,SUM(l.quantity-l.received) AS quantity
-<span class="line-no" aria-hidden="true">126</span>      FROM order_lines l JOIN orders o ON o.id=l.order_id
-<span class="line-no" aria-hidden="true">127</span>      WHERE l.product=? AND o.closed=0 AND l.received&lt;l.quantity AND (?=0 OR o.location=?)
-<span class="line-no" aria-hidden="true">128</span>      GROUP BY o.due ORDER BY o.due`,product,location,location);
-<span class="line-no" aria-hidden="true">129</span>    return { item, ...projectPlan({ history,stock:item.stock,minimum:item.minimum,orders },scenario(query,item.lead),date) };
-<span class="line-no" aria-hidden="true">130</span>  }</code></pre></details>
+            <p><code>planning.mjs:122</code> · <a href="../planning.mjs">Abrir archivo original</a></p>
+            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true">122</span>  export function loadPlan(db, product, location, query, date = new Date()) {
+<span class="line-no" aria-hidden="true">123</span>    const item = analyze(db,location,date,product)[0];
+<span class="line-no" aria-hidden="true">124</span>    if (!item) return null;
+<span class="line-no" aria-hidden="true">125</span>    const first = one(db,`SELECT MIN(o.at) AS at
+<span class="line-no" aria-hidden="true">126</span>      FROM ledger l JOIN operations o ON o.id=l.operation WHERE l.product=? AND (?=0 OR l.location=?)`,
+<span class="line-no" aria-hidden="true">127</span>    product,location,location).at?.slice(0,10);
+<span class="line-no" aria-hidden="true">128</span>    const history = item.daily.filter(row=&gt;first &amp;&amp; row.date&gt;=first).map(row=&gt;row.quantity);
+<span class="line-no" aria-hidden="true">129</span>    const orders = all(db,`SELECT o.due,SUM(l.quantity-l.received) AS quantity
+<span class="line-no" aria-hidden="true">130</span>      FROM order_lines l JOIN orders o ON o.id=l.order_id
+<span class="line-no" aria-hidden="true">131</span>      WHERE l.product=? AND o.closed=0 AND l.received&lt;l.quantity AND (?=0 OR o.location=?)
+<span class="line-no" aria-hidden="true">132</span>      GROUP BY o.due ORDER BY o.due`,product,location,location);
+<span class="line-no" aria-hidden="true">133</span>    return { item, ...projectPlan({ history,stock:item.stock,minimum:item.minimum,orders },scenario(query,item.lead),date) };
+<span class="line-no" aria-hidden="true">134</span>  }</code></pre></details>
           </article>
           <article class="source" id="src-plan-forecast" tabindex="-1">
             <h3>Cortes temporales y error de ambos métodos</h3>
-            <p><code>planning.mjs:31</code> · <a href="../planning.mjs">Abrir archivo original</a></p>
-            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true"> 31</span>  export function forecast(history, horizon) {
-<span class="line-no" aria-hidden="true"> 32</span>    const recent = history.slice(-trainingDays);
-<span class="line-no" aria-hidden="true"> 33</span>    const activeDays = recent.filter(value=&gt;value&gt;0).length;
-<span class="line-no" aria-hidden="true"> 34</span>    const baseline = averageRate(history);
-<span class="line-no" aria-hidden="true"> 35</span>    const alternative = activeDays &gt; 0 &amp;&amp; activeDays &lt;= recent.length/2 ? intermittentRate(history) : null;
-<span class="line-no" aria-hidden="true"> 36</span>    const errors = { average:[], paired:[], sba:[] };
-<span class="line-no" aria-hidden="true"> 37</span>    const last = history.length-horizon;
-<span class="line-no" aria-hidden="true"> 38</span>    // &#39;origin&#39; is the first day evaluated. Training ends on the previous day.
-<span class="line-no" aria-hidden="true"> 39</span>    for (let origin=Math.max(trainingDays,last-27);origin&lt;=last;origin++) {
-<span class="line-no" aria-hidden="true"> 40</span>      const training = history.slice(0,origin);
-<span class="line-no" aria-hidden="true"> 41</span>      const actual = sum(history.slice(origin,origin+horizon));
-<span class="line-no" aria-hidden="true"> 42</span>      const error = averageRate(training)*horizon-actual;
-<span class="line-no" aria-hidden="true"> 43</span>      errors.average.push(error);
-<span class="line-no" aria-hidden="true"> 44</span>      const sba = intermittentRate(training);
-<span class="line-no" aria-hidden="true"> 45</span>      if (sba !== null) {
-<span class="line-no" aria-hidden="true"> 46</span>        errors.paired.push(error);
-<span class="line-no" aria-hidden="true"> 47</span>        errors.sba.push(sba*horizon-actual);
-<span class="line-no" aria-hidden="true"> 48</span>      }
-<span class="line-no" aria-hidden="true"> 49</span>    }
-<span class="line-no" aria-hidden="true"> 50</span>    const score = entries =&gt; entries.length &gt;= minimumOrigins
-<span class="line-no" aria-hidden="true"> 51</span>      ? { mae:mean(entries.map(Math.abs)), bias:mean(entries) } : null;
-<span class="line-no" aria-hidden="true"> 52</span>    const alternativeScore = alternative === null ? null : score(errors.sba);
-<span class="line-no" aria-hidden="true"> 53</span>    const origins = alternativeScore ? errors.paired : errors.average;
-<span class="line-no" aria-hidden="true"> 54</span>    const scores = { average:score(origins), sba:alternativeScore };
-<span class="line-no" aria-hidden="true"> 55</span>    const method = scores.sba &amp;&amp; scores.average &amp;&amp; scores.sba.mae &lt; scores.average.mae ? &#39;sba&#39; : &#39;average&#39;;
-<span class="line-no" aria-hidden="true"> 56</span>    return {
-<span class="line-no" aria-hidden="true"> 57</span>      method, rate:method === &#39;sba&#39; ? alternative : baseline,
-<span class="line-no" aria-hidden="true"> 58</span>      days:history.length, activeDays, origins:origins.length, horizon, ...scores
-<span class="line-no" aria-hidden="true"> 59</span>    };
-<span class="line-no" aria-hidden="true"> 60</span>  }
-<span class="line-no" aria-hidden="true"> 61</span></code></pre></details>
+            <p><code>planning.mjs:32</code> · <a href="../planning.mjs">Abrir archivo original</a></p>
+            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true"> 32</span>  export function forecast(history, horizon) {
+<span class="line-no" aria-hidden="true"> 33</span>    const recent = history.slice(-trainingDays);
+<span class="line-no" aria-hidden="true"> 34</span>    const activeDays = recent.filter(value=&gt;value&gt;0).length;
+<span class="line-no" aria-hidden="true"> 35</span>    const baseline = averageRate(history);
+<span class="line-no" aria-hidden="true"> 36</span>    const alternative = activeDays &gt; 0 &amp;&amp; activeDays &lt;= recent.length/2 ? intermittentRate(history) : null;
+<span class="line-no" aria-hidden="true"> 37</span>    const errors = { average:[], paired:[], sba:[] };
+<span class="line-no" aria-hidden="true"> 38</span>    const last = history.length-horizon;
+<span class="line-no" aria-hidden="true"> 39</span>    // &#39;origin&#39; is the first day evaluated. Training ends on the previous day.
+<span class="line-no" aria-hidden="true"> 40</span>    for (let origin=Math.max(trainingDays,last-27);origin&lt;=last;origin++) {
+<span class="line-no" aria-hidden="true"> 41</span>      const training = history.slice(0,origin);
+<span class="line-no" aria-hidden="true"> 42</span>      const actual = sum(history.slice(origin,origin+horizon));
+<span class="line-no" aria-hidden="true"> 43</span>      const error = averageRate(training)*horizon-actual;
+<span class="line-no" aria-hidden="true"> 44</span>      errors.average.push(error);
+<span class="line-no" aria-hidden="true"> 45</span>      const sba = intermittentRate(training);
+<span class="line-no" aria-hidden="true"> 46</span>      if (sba !== null) {
+<span class="line-no" aria-hidden="true"> 47</span>        errors.paired.push(error);
+<span class="line-no" aria-hidden="true"> 48</span>        errors.sba.push(sba*horizon-actual);
+<span class="line-no" aria-hidden="true"> 49</span>      }
+<span class="line-no" aria-hidden="true"> 50</span>    }
+<span class="line-no" aria-hidden="true"> 51</span>    const score = entries =&gt; entries.length &gt;= minimumOrigins
+<span class="line-no" aria-hidden="true"> 52</span>      ? { mae:mean(entries.map(Math.abs)), bias:mean(entries) } : null;
+<span class="line-no" aria-hidden="true"> 53</span>    const alternativeScore = alternative === null ? null : score(errors.sba);
+<span class="line-no" aria-hidden="true"> 54</span>    const origins = alternativeScore ? errors.paired : errors.average;
+<span class="line-no" aria-hidden="true"> 55</span>    const scores = { average:score(origins), sba:alternativeScore };
+<span class="line-no" aria-hidden="true"> 56</span>    const method = scores.sba &amp;&amp; scores.average &amp;&amp; scores.sba.mae &lt; scores.average.mae ? &#39;sba&#39; : &#39;average&#39;;
+<span class="line-no" aria-hidden="true"> 57</span>    return {
+<span class="line-no" aria-hidden="true"> 58</span>      method, rate:method === &#39;sba&#39; ? alternative : baseline,
+<span class="line-no" aria-hidden="true"> 59</span>      days:history.length, activeDays, origins:origins.length, horizon, ...scores
+<span class="line-no" aria-hidden="true"> 60</span>    };
+<span class="line-no" aria-hidden="true"> 61</span>  }
+<span class="line-no" aria-hidden="true"> 62</span></code></pre></details>
           </article>
           <article class="source" id="src-plan-sba" tabindex="-1">
             <h3>Demanda intermitente con Croston-SBA</h3>
             <p><code>planning.mjs:14</code> · <a href="../planning.mjs">Abrir archivo original</a></p>
             <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true"> 14</span>  export function intermittentRate(history) {
-<span class="line-no" aria-hidden="true"> 15</span>    let size = 0, interval = 0, previous = -1, events = 0;
-<span class="line-no" aria-hidden="true"> 16</span>    for (const [index,demand] of history.entries()) {
-<span class="line-no" aria-hidden="true"> 17</span>      if (demand === 0) continue;
-<span class="line-no" aria-hidden="true"> 18</span>      if (events === 0) {
-<span class="line-no" aria-hidden="true"> 19</span>        size = demand;
-<span class="line-no" aria-hidden="true"> 20</span>        interval = index+1;
-<span class="line-no" aria-hidden="true"> 21</span>      } else {
-<span class="line-no" aria-hidden="true"> 22</span>        size += alpha*(demand-size);
-<span class="line-no" aria-hidden="true"> 23</span>        interval += alpha*(index-previous-interval);
-<span class="line-no" aria-hidden="true"> 24</span>      }
-<span class="line-no" aria-hidden="true"> 25</span>      previous = index;
-<span class="line-no" aria-hidden="true"> 26</span>      events++;
-<span class="line-no" aria-hidden="true"> 27</span>    }
-<span class="line-no" aria-hidden="true"> 28</span>    return events &lt; 3 ? null : (1-alpha/2)*size/interval;
-<span class="line-no" aria-hidden="true"> 29</span>  }
-<span class="line-no" aria-hidden="true"> 30</span></code></pre></details>
+<span class="line-no" aria-hidden="true"> 15</span>    // Suaviza por separado el tamaño de las salidas y los días entre ellas.
+<span class="line-no" aria-hidden="true"> 16</span>    let size = 0, interval = 0, previous = -1, events = 0;
+<span class="line-no" aria-hidden="true"> 17</span>    for (const [index,demand] of history.entries()) {
+<span class="line-no" aria-hidden="true"> 18</span>      if (demand === 0) continue;
+<span class="line-no" aria-hidden="true"> 19</span>      if (events === 0) {
+<span class="line-no" aria-hidden="true"> 20</span>        size = demand;
+<span class="line-no" aria-hidden="true"> 21</span>        interval = index+1;
+<span class="line-no" aria-hidden="true"> 22</span>      } else {
+<span class="line-no" aria-hidden="true"> 23</span>        size += alpha*(demand-size);
+<span class="line-no" aria-hidden="true"> 24</span>        interval += alpha*(index-previous-interval);
+<span class="line-no" aria-hidden="true"> 25</span>      }
+<span class="line-no" aria-hidden="true"> 26</span>      previous = index;
+<span class="line-no" aria-hidden="true"> 27</span>      events++;
+<span class="line-no" aria-hidden="true"> 28</span>    }
+<span class="line-no" aria-hidden="true"> 29</span>    return events &lt; 3 ? null : (1-alpha/2)*size/interval;
+<span class="line-no" aria-hidden="true"> 30</span>  }</code></pre></details>
           </article>
           <article class="source" id="src-plan-project" tabindex="-1">
             <h3>Proyección por día y límite de capacidad</h3>
-            <p><code>planning.mjs:96</code> · <a href="../planning.mjs">Abrir archivo original</a></p>
-            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true"> 96</span>    const timeline = [];
-<span class="line-no" aria-hidden="true"> 97</span>    let close = stock;
-<span class="line-no" aria-hidden="true"> 98</span>    for (let i=0;i&lt;Math.max(21,lead+coverage);i++) {
-<span class="line-no" aria-hidden="true"> 99</span>      const dateKey = day(offset(date,i));
-<span class="line-no" aria-hidden="true">100</span>      const incoming = byDay.get(dateKey) ?? 0;
-<span class="line-no" aria-hidden="true">101</span>      const opening = close+incoming;
-<span class="line-no" aria-hidden="true">102</span>      close = opening-daily;
-<span class="line-no" aria-hidden="true">103</span>      timeline.push({ date:dateKey,incoming,opening,close });
-<span class="line-no" aria-hidden="true">104</span>    }
-<span class="line-no" aria-hidden="true">105</span>    const shortage = sufficient ? timeline.find(row=&gt;row.close &lt; -1e-6)?.date ?? null : null;
-<span class="line-no" aria-hidden="true">106</span>    const position = stock+timely;
-<span class="line-no" aria-hidden="true">107</span>    const requested = position &lt;= reorder || (shortage &amp;&amp; shortage &lt; due) ? Math.max(0,target-position) : 0;
-<span class="line-no" aria-hidden="true">108</span>    const space = capacity === null ? requested : Math.max(0,Math.floor(capacity-Math.max(0,timeline[lead].opening)+1e-6));
-<span class="line-no" aria-hidden="true">109</span>    const suggestion = Math.min(space,requested);
-<span class="line-no" aria-hidden="true">110</span>    const aboveCapacity = capacity === null ? null : timeline.find(row=&gt;
-<span class="line-no" aria-hidden="true">111</span>      row.opening+(row.date &gt;= due ? suggestion : 0) &gt; capacity+1e-6)?.date ?? null;
-<span class="line-no" aria-hidden="true">112</span>    return {
-<span class="line-no" aria-hidden="true">113</span>      comparison, rate, safety, reorder, target, stock, position, timely, overdue, due, shortage,
-<span class="line-no" aria-hidden="true">114</span>      requested, suggestion, aboveCapacity, timeline, assumptions
-<span class="line-no" aria-hidden="true">115</span>    };
-<span class="line-no" aria-hidden="true">116</span>  }
-<span class="line-no" aria-hidden="true">117</span>
-<span class="line-no" aria-hidden="true">118</span>  export function loadPlan(db, product, location, query, date = new Date()) {
-<span class="line-no" aria-hidden="true">119</span>    const item = analyze(db,location,date,product)[0];
-<span class="line-no" aria-hidden="true">120</span>    if (!item) return null;</code></pre></details>
+            <p><code>planning.mjs:98</code> · <a href="../planning.mjs">Abrir archivo original</a></p>
+            <details><summary>Ver código</summary><pre tabindex="0"><code><span class="line-no" aria-hidden="true"> 98</span>    const timeline = [];
+<span class="line-no" aria-hidden="true"> 99</span>    let close = stock;
+<span class="line-no" aria-hidden="true">100</span>    for (let i=0;i&lt;Math.max(21,lead+coverage);i++) {
+<span class="line-no" aria-hidden="true">101</span>      const dateKey = day(offset(date,i));
+<span class="line-no" aria-hidden="true">102</span>      const incoming = byDay.get(dateKey) ?? 0;
+<span class="line-no" aria-hidden="true">103</span>      const opening = close+incoming;
+<span class="line-no" aria-hidden="true">104</span>      close = opening-daily;
+<span class="line-no" aria-hidden="true">105</span>      timeline.push({ date:dateKey,incoming,opening,close });
+<span class="line-no" aria-hidden="true">106</span>    }
+<span class="line-no" aria-hidden="true">107</span>    const shortage = sufficient ? timeline.find(row=&gt;row.close &lt; -1e-6)?.date ?? null : null;
+<span class="line-no" aria-hidden="true">108</span>    const position = stock+timely;
+<span class="line-no" aria-hidden="true">109</span>    const belowReorder = position &lt;= reorder;
+<span class="line-no" aria-hidden="true">110</span>    const shortageBeforeArrival = shortage !== null &amp;&amp; shortage &lt; due;
+<span class="line-no" aria-hidden="true">111</span>    const requested = belowReorder || shortageBeforeArrival ? Math.max(0,target-position) : 0;
+<span class="line-no" aria-hidden="true">112</span>    const space = capacity === null ? requested : Math.max(0,Math.floor(capacity-Math.max(0,timeline[lead].opening)+1e-6));
+<span class="line-no" aria-hidden="true">113</span>    const suggestion = Math.min(space,requested);
+<span class="line-no" aria-hidden="true">114</span>    const aboveCapacity = capacity === null ? null : timeline.find(row=&gt;
+<span class="line-no" aria-hidden="true">115</span>      row.opening+(row.date &gt;= due ? suggestion : 0) &gt; capacity+1e-6)?.date ?? null;
+<span class="line-no" aria-hidden="true">116</span>    return {
+<span class="line-no" aria-hidden="true">117</span>      comparison, rate, safety, reorder, target, stock, position, timely, overdue, due, shortage,
+<span class="line-no" aria-hidden="true">118</span>      requested, suggestion, belowReorder, shortageBeforeArrival, aboveCapacity, timeline, assumptions
+<span class="line-no" aria-hidden="true">119</span>    };
+<span class="line-no" aria-hidden="true">120</span>  }
+<span class="line-no" aria-hidden="true">121</span>
+<span class="line-no" aria-hidden="true">122</span>  export function loadPlan(db, product, location, query, date = new Date()) {</code></pre></details>
           </article>
           <article class="source" id="src-plan-test" tabindex="-1">
             <h3>Prueba de aislamiento temporal</h3>

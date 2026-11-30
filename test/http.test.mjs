@@ -62,6 +62,11 @@ test('HTTP journey, roles, request validation, CSV and verified recovery',async 
   const planHtml = await (await get(planPath)).text();
   assert.match(planHtml,/Comparación histórica/);
   assert.match(planHtml,/Saldo proyectado sin compra nueva/);
+  assert.match(planHtml,/Cómo se calcula la compra/);
+  assert.match(planHtml,/La posición en plazo suma el saldo actual y las recepciones en plazo/);
+  const noCapacity = await (await get(planPath+'&capacity=0')).text();
+  assert.match(noCapacity,/La capacidad reduce la propuesta/);
+  assert.doesNotMatch(noCapacity,/Revisar propuesta de compra/);
   const proposed = planHtml.match(/href="([^"]+)">Revisar propuesta de compra/);
   assert(proposed,'El escenario de alta demanda debe ofrecer una propuesta.');
   const proposal = proposed[1].replaceAll('&amp;','&');

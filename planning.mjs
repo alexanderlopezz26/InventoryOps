@@ -12,6 +12,7 @@ function averageRate(history) {
 }
 
 export function intermittentRate(history) {
+  // Suaviza por separado el tamaño de las salidas y los días entre ellas.
   let size = 0, interval = 0, previous = -1, events = 0;
   for (const [index,demand] of history.entries()) {
     if (demand === 0) continue;
@@ -77,6 +78,7 @@ export function projectPlan({ history, stock, minimum, orders }, assumptions, da
   const daily = rate ?? 0;
   const recent = history.slice(-trainingDays);
   const average = mean(recent);
+  // El margen supone consumo diario independiente y un plazo fijo.
   const deviation = sufficient ? Math.sqrt(sum(recent.map(value=>(value-average)**2))/(recent.length-1)) : 0;
   const safety = sufficient ? Math.ceil(1.645*deviation*percent/100*Math.sqrt(lead)) : null;
   const reorder = Math.max(minimum,Math.ceil(daily*lead+(safety ?? 0)));
@@ -104,14 +106,16 @@ export function projectPlan({ history, stock, minimum, orders }, assumptions, da
   }
   const shortage = sufficient ? timeline.find(row=>row.close < -1e-6)?.date ?? null : null;
   const position = stock+timely;
-  const requested = position <= reorder || (shortage && shortage < due) ? Math.max(0,target-position) : 0;
+  const belowReorder = position <= reorder;
+  const shortageBeforeArrival = shortage !== null && shortage < due;
+  const requested = belowReorder || shortageBeforeArrival ? Math.max(0,target-position) : 0;
   const space = capacity === null ? requested : Math.max(0,Math.floor(capacity-Math.max(0,timeline[lead].opening)+1e-6));
   const suggestion = Math.min(space,requested);
   const aboveCapacity = capacity === null ? null : timeline.find(row=>
     row.opening+(row.date >= due ? suggestion : 0) > capacity+1e-6)?.date ?? null;
   return {
     comparison, rate, safety, reorder, target, stock, position, timely, overdue, due, shortage,
-    requested, suggestion, aboveCapacity, timeline, assumptions
+    requested, suggestion, belowReorder, shortageBeforeArrival, aboveCapacity, timeline, assumptions
   };
 }
 

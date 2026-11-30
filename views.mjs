@@ -143,18 +143,28 @@ function planningPage(db,q,products,locations,editor) {
     plan.rate === null && 'Menos de 28 días completos desde el primer movimiento del ámbito. Se usa el mínimo manual y solo se muestran recepciones; falta una estimación de consumo.',
     plan.rate !== null && comparison.activeDays === 0 && 'No hay salidas registradas en los últimos 28 días. Revisa faltantes y calidad del registro antes de interpretar el cero.',
     plan.shortage && `Faltante proyectado el ${plan.shortage} sin la compra propuesta.`,
-    plan.shortage && plan.shortage < plan.due && 'El faltante ocurriría antes de que llegue una compra nueva. Revisa adelantar una entrega o transferir existencias.',
+    plan.shortageBeforeArrival && 'El faltante ocurriría antes de que llegue una compra nueva. Revisa adelantar una entrega o transferir existencias.',
     plan.overdue > 0 && `Recepciones vencidas: ${qty(plan.overdue)}. Quedan fuera de la proyección hasta actualizar su fecha.`,
     plan.requested > plan.suggestion && `La capacidad reduce la propuesta de ${qty(plan.requested)} a ${qty(plan.suggestion)}.`,
     plan.aboveCapacity && `La ocupación estimada al recibir excedería la capacidad el ${plan.aboveCapacity}.`
   ].filter(Boolean);
-  const facts = [['Saldo actual',qty(plan.stock)],['Recepciones en plazo',qty(plan.timely)],['Reorden',qty(plan.reorder)],
+  const purchaseReason = plan.belowReorder
+    ? 'La posición en plazo alcanza o queda por debajo del punto de reorden.'
+    : plan.shortageBeforeArrival
+      ? 'El calendario anticipa un faltante antes de la llegada, aunque la posición en plazo supere el punto de reorden.'
+      : 'La posición en plazo supera el punto de reorden y el escenario carece de un faltante estimado antes de la llegada.';
+  const facts = [['Saldo actual',qty(plan.stock)],['Recepciones en plazo',qty(plan.timely)],['Punto de reorden',qty(plan.reorder)],
     ['Stock de seguridad',plan.safety === null ? 'Sin estimación' : qty(plan.safety)],
     ['Compra propuesta',qty(plan.suggestion)],['Llegada estimada',plan.due]];
   const summary = panel('Escenario · '+e(item.sku),`<p class="muted note">${e(item.name)} · ${e(choices.find(([id])=>String(id)===location)[1])}</p>
     <dl class="facts">${facts.map(([caption,value])=>`<div><dt>${caption}</dt><dd>${value}</dd></div>`).join('')}</dl>
     ${alerts.length ? `<ul class="plan-alerts">${alerts.map(alert=>`<li>${alert}</li>`).join('')}</ul>` : ''}
-    <p class="muted note">Objetivo ${qty(plan.target)} · Posición en plazo ${qty(plan.position)}${item.leadEstimated && !q.get('lead') ? ' · Plazo de 7 días supuesto' : ''}. La propuesta requiere confirmar una orden.</p>`,proposal);
+    <details><summary>Cómo se calcula la compra</summary>
+      <p>${purchaseReason}</p>
+      <p>La posición en plazo suma el saldo actual y las recepciones en plazo. Posición ${qty(plan.position)} · Objetivo ${qty(plan.target)} · Necesidad antes del límite de capacidad ${qty(plan.requested)}.</p>
+      <p>El stock de seguridad estima un margen a partir de la variación de las salidas de los últimos 28 días, el ajuste de demanda y el plazo fijo. El punto de reorden combina el consumo durante el plazo y ese margen, con el mínimo manual como piso.</p>
+    </details>
+    ${item.leadEstimated && !q.get('lead') ? '<p class="muted note">Plazo supuesto de 7 días.</p>' : ''}`,proposal);
   const shown = plan.timeline.slice(0,28);
   const max = Math.max(1,...shown.map(row=>Math.abs(row.close)));
   const projection = panel('Saldo proyectado sin compra nueva',`<p class="muted note">${shown.length} primeros días · UTC · Las recepciones se aplican al inicio del día. Las barras rojas representan faltantes acumulados.</p>
@@ -168,6 +178,7 @@ function planningPage(db,q,products,locations,editor) {
   const scores = panel('Comparación histórica',`<p class="muted note">${comparison.days} días completos · ${comparison.activeDays} con salida en los últimos 28 ·
     ${comparison.origins} orígenes evaluados · Horizonte de ${comparison.horizon} días.</p>
     <p><strong>Método del escenario</strong> ${plan.rate === null ? 'Mínimo manual' : method+' · '+qty(plan.rate)+' por día'}</p>
+    ${plan.rate !== null && !comparison.average ? '<p class="muted note">Hay historial para estimar la media. Hacen falta al menos ocho orígenes completos para mostrar el error histórico.</p>' : ''}
     ${table(['Método','Error absoluto medio','Sesgo medio'],[['Media móvil de 28 días',comparison.average],['Croston-SBA',comparison.sba]]
       .map(([name,score])=>[name,score ? qty(score.mae) : 'Sin evaluación',score ? qty(score.bias) : 'Sin evaluación']))}
     <p class="muted note">Cada pronóstico histórico usa solo los días anteriores a su origen. Los errores se miden en demanda acumulada del horizonte antes del ajuste del escenario. Sesgo positivo indica sobreestimación. La validación retrospectiva orienta la elección del método.</p>`);

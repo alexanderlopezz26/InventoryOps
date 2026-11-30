@@ -165,6 +165,10 @@ try {
     const { data } = await command('Page.captureScreenshot',{format:'png'});
     await writeFile(join(evidence,'03-proyeccion.png'),Buffer.from(data,'base64'));
   }
+  const calculation = `[...document.querySelectorAll('summary')].find(summary=>summary.textContent==='Cómo se calcula la compra')`;
+  await value(`${calculation}.focus(); true`);
+  await keys('Enter','Enter',13);
+  assert(await value(`${calculation}.parentElement.open`));
   await value(`document.querySelector('a[href*="entrega="]').focus(); true`);
   await keys('Enter','Enter',13);
   await heading('Nueva orden de compra');

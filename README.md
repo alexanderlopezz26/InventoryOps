@@ -2,7 +2,9 @@
 
 Aplicación local en español para registrar existencias, conciliar almacenes y planificar compras de una pequeña o mediana empresa. Usa un navegador y una base SQLite persistente. Todas las funciones operativas están disponibles sin conexión a internet.
 
-Versión de entrega `v1.2.0`. Abre bases y respaldos de `v1.1.0` con el mismo esquema SQLite.
+El servidor y las vistas usan JavaScript con Node.js y el módulo integrado `node:sqlite`. La interfaz combina HTML, CSS y JavaScript nativo.
+
+Versión de entrega `v1.2.0`, con pulido de planificación en la rama principal. Abre bases y respaldos de `v1.1.0` con el mismo esquema SQLite.
 
 ## Inicio rápido
 
@@ -54,6 +56,8 @@ Usa `INVENTORY_PORT` para elegir otro puerto. Abre siempre la dirección `127.0.
 3. Pulsa **Revisar propuesta de compra**. Confirma proveedor, destino, cantidad y fecha. **Crear orden** registra la orden. El saldo cambia cuando registras una recepción, incluso si es parcial.
 
 Los resultados dependen del historial local y de los pedidos que siguen abiertos. Con menos de 28 días completos desde el primer movimiento del ámbito, el cálculo usa el mínimo manual. Las recepciones vencidas se muestran aparte. Los datos de demostración sirven para practicar, y los errores históricos por SKU sirven para comparar métodos en ese historial.
+
+En **Cómo se calcula la compra** puedes revisar qué activó la recomendación y cuánto se necesita antes de aplicar la capacidad. El stock de seguridad es un margen estimado a partir de salidas registradas. La incertidumbre del proveedor, la demanda perdida por desabasto y la capacidad compartida quedan fuera del cálculo.
 
 ### CSV propio
 
@@ -107,3 +111,11 @@ La comprobación de huella presupone un respaldo de procedencia confiable y una 
 `node --disable-warning=ExperimentalWarning --test` ejecuta pruebas unitarias e integración contra una conexión de loopback y una base sintética. Para repetir la prueba de navegador con Chromium o Edge ya instalado, ejecuta `node scripts/browser-smoke.mjs <ruta-al-ejecutable>` desde la raíz. Usa un perfil temporal.
 
 Consulta el [atlas navegable sin conexión](docs/arquitectura.html), las [decisiones de arquitectura](ARCHITECTURE.md) y la [evaluación final](DEVELOPANYTHING_EVALUATION_FINAL.md). Las [capturas sintéticas](evidence/screenshots) y el [manifiesto de evidencia](evidence/manifest.json) acompañan la entrega. El ZIP puede extraerse y usarse directamente con el runtime de Node ya instalado. Su huella SHA-256 se distribuye en un archivo separado.
+
+## Aprendizajes técnicos
+
+- Registrar movimientos en un libro inmutable permite conservar el rastro de cada cambio y conciliarlo con el saldo de cada ubicación.
+- Separar planificación, confirmación y recepción permite ensayar decisiones antes de registrar una orden o modificar existencias.
+- Evaluar pronósticos con cortes temporales del mismo horizonte permite comparar métodos usando solo datos disponibles en cada fecha de origen.
+
+La [guía de portafolio](PORTFOLIO_GUIDE.md) recorre el código y prepara una entrevista técnica. El [informe del sprint](FINAL_PORTFOLIO_SPRINT.md) recoge los cambios y las comprobaciones más recientes.
