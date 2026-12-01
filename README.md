@@ -120,7 +120,7 @@ La comprobación de huella presupone un respaldo de procedencia confiable y una 
 
 `node --disable-warning=ExperimentalWarning --test` ejecuta pruebas unitarias e integración contra una conexión de loopback y una base sintética. Para repetir la prueba de navegador con Chromium o Edge ya instalado, ejecuta `node scripts/browser-smoke.mjs <ruta-al-ejecutable>` desde la raíz. Usa un perfil temporal.
 
-Consulta el [atlas navegable sin conexión](docs/arquitectura.html), las [decisiones de arquitectura](ARCHITECTURE.md) y la [evaluación histórica de v1.2.0](DEVELOPANYTHING_EVALUATION_FINAL.md). Las [capturas sintéticas](evidence/screenshots) y el [manifiesto de evidencia](evidence/manifest.json) corresponden a esa entrega.
+Consulta el [atlas navegable sin conexión](docs/arquitectura.html), las [decisiones de arquitectura](ARCHITECTURE.md) y la [guía de portafolio](PORTFOLIO_GUIDE.md). Las [capturas sintéticas](evidence/screenshots) y el [manifiesto de evidencia](evidence/manifest.json) son material visual histórico de v1.2.0; no representan por sí solos la versión actual.
 
 ## Aprendizajes técnicos
 
@@ -128,4 +128,4 @@ Consulta el [atlas navegable sin conexión](docs/arquitectura.html), las [decisi
 - Separar planificación, confirmación y recepción permite ensayar decisiones antes de registrar una orden o modificar existencias.
 - Evaluar pronósticos con cortes temporales del mismo horizonte permite comparar métodos usando solo datos disponibles en cada fecha de origen.
 
-La [guía de portafolio](PORTFOLIO_GUIDE.md) recorre el código y prepara una entrevista técnica. El [informe del sprint](FINAL_PORTFOLIO_SPRINT.md) recoge los cambios y las comprobaciones más recientes.
+La guía de portafolio recorre el código y prepara una entrevista técnica. El [estudio reproducible de demanda y demoras](docs/DEMAND_UNCERTAINTY.md) documenta los supuestos y límites de la simulación más reciente.
