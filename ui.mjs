@@ -1,0 +1,76 @@
+const escapeMap = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+export const e = value => String(value ?? '').replace(/[&<>"']/g, char => escapeMap[char]);
+
+const format = new Intl.NumberFormat('es-MX', { maximumFractionDigits: 3 });
+export const quantity = value => value == null ? '—' : format.format(value / 1000);
+export const number = value => value == null ? '—' : format.format(value);
+export const date = value => e(value?.replace('T', ' ').slice(0, 16));
+
+export const hidden = (name, value) => `<input type="hidden" name="${name}" value="${e(value)}">`;
+export const field = (labelText, name, value = '', attrs = 'required') =>
+  `<label>${labelText}<input name="${name}" value="${e(value)}" ${attrs}></label>`;
+export const select = (labelText, name, rows, value, optional = false) =>
+  `<label>${labelText}<select name="${name}" ${optional ? '' : 'required'}>
+  <option value="">${optional ? 'Sin seleccionar' : 'Seleccionar'}</option>
+  ${rows.map(([id, description]) => `<option value="${e(id)}"${String(id) === String(value) ? ' selected' : ''}>${e(description)}</option>`).join('')}
+  </select></label>`;
+export const choice = (rows, labelKey = 'name') => rows.map(row => [row.id, row[labelKey]]);
+export const textArea = (labelText, name, value = '', attrs = 'required') =>
+  `<label>${labelText}<textarea name="${name}" ${attrs}>${e(value)}</textarea></label>`;
+export const button = (labelText, style = '') => `<button class="${style}">${labelText}</button>`;
+export const badge = (text, tone = 'neutral') => `<span class="badge ${tone}">${text}</span>`;
+export const link = (href, text, style = '') => `<a class="${style}" href="${e(href)}">${text}</a>`;
+export const panel = (title, content, trail = '') =>
+  `<section class="panel"><header class="panel-title"><h2>${title}</h2>${trail}</header>${content}</section>`;
+
+export const table = (heads, rows, empty = 'Todavía no hay registros.') => rows.length
+  ? `<div class="table-wrap" tabindex="0" role="region" aria-label="Tabla de ${e(heads[0].toLowerCase())}"><table><thead><tr>${heads.map(head => `<th scope="col">${head}</th>`).join('')}</tr></thead><tbody>
+      ${rows.map(columns => `<tr>${columns.map((cell, i) => i === 0 ? `<th scope="row">${cell}</th>` : `<td>${cell}</td>`).join('')}</tr>`).join('')}
+    </tbody></table></div>`
+  : `<p class="empty">${empty}</p>`;
+
+const svgPaths = {
+  grid: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
+  box: '<path d="M12 2.8 4 7.2v9.6l8 4.4 8-4.4V7.2Z"/><path d="M4 7.2 12 11.6l8-4.4M12 11.6v9.6"/>',
+  layers: '<path d="m12 3 9 4.8-9 4.8-9-4.8Z"/><path d="m3 12.6 9 4.8 9-4.8"/><path d="m3 17.2 9 4.8 9-4.8"/>',
+  flow: '<path d="M4 8h15m-4-4 4 4-4 4M20 16H5m4-4-4 4 4 4"/>',
+  cart: '<path d="M3 5h2.4l2 10.2a1.4 1.4 0 0 0 1.4 1.1h8.8a1.4 1.4 0 0 0 1.3-1l1.7-6.8H6.2"/><circle cx="9.5" cy="20" r="1.2"/><circle cx="17.5" cy="20" r="1.2"/>',
+  check: '<path d="M9 11.5 11.2 13.7 15.6 9.3"/><rect x="4" y="4" width="16" height="16" rx="3"/>',
+  chart: '<path d="M4 19.5h16M7 16v-5M12 16V7M17 16v-8"/>',
+  plan: '<path d="M4 17 10 11l4 3.5L20 7"/><path d="M15 7h5v5"/>',
+  file: '<path d="M7 3.5h7l4.5 4.5V20a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4.5a1 1 0 0 1 1-1Z"/><path d="M14 3.5V8h4.5M9 13h6M9 16.5h4"/>',
+  lock: '<rect x="5" y="10.5" width="14" height="9.5" rx="2"/><path d="M8.5 10.5V7.8a3.5 3.5 0 0 1 7 0v2.7"/>',
+  alert: '<path d="M12 4 3.5 19h17Z"/><path d="M12 10v4M12 16.8h.01"/>',
+  value: '<circle cx="12" cy="12" r="8.5"/><path d="M14.5 9.2c-.5-.8-1.4-1.2-2.5-1.2-1.5 0-2.5.8-2.5 2s.9 1.7 2.5 2 2.6.9 2.6 2.1-1.1 2.1-2.7 2.1c-1.2 0-2.2-.5-2.8-1.3M12 6.8v10.4"/>',
+  logout: '<path d="M10 4.5H6a1.5 1.5 0 0 0-1.5 1.5v12A1.5 1.5 0 0 0 6 19.5h4"/><path d="M14.5 8.5 19 12l-4.5 3.5M19 12H9.5"/>',
+  theme: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.2M12 19.3v2.2M4.9 4.9l1.6 1.6M17.5 17.5l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.9 19.1l1.6-1.6M17.5 6.5l1.6-1.6"/>',
+  shield: '<path d="M12 3 5 6v5.5c0 4.6 3 8.4 7 9.5 4-1.1 7-4.9 7-9.5V6Z"/><path d="m9.5 12 1.8 1.8 3.6-3.8"/>'
+};
+
+export const iconSvg = (name, size = 18) =>
+  `<svg class="icon" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${svgPaths[name] ?? svgPaths.box}</svg>`;
+
+export const brandMark =
+  '<span class="brand-mark" aria-hidden="true">I<span>O</span></span><span class="brand-word">Inventory<strong>Ops</strong></span>';
+
+export const themeControl = (compact = false) => `<div class="theme-control${compact ? ' compact' : ''}">
+  <label class="theme-label">
+    <span class="theme-icon">${iconSvg('theme', 15)}</span>
+    <span class="visually-hidden">Tema visual</span>
+    <select data-theme-select aria-label="Tema visual">
+      <option value="auto">Tema: Sistema</option>
+      <option value="light">Tema: Claro</option>
+      <option value="dark">Tema: Oscuro</option>
+    </select>
+  </label>
+</div>`;
+
+export function renderDocument(title, body, extraClass = '') {
+  return `<!doctype html><html lang="es" data-theme="auto"><head><meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <title>${e(title)} — InventoryOps</title>
+    <link rel="stylesheet" href="/style.css">
+    <script src="/client.js" defer></script>
+    </head><body${extraClass ? ` class="${e(extraClass)}"` : ''}>${body}</body></html>`;
+}

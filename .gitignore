@@ -1,5 +1,6 @@
 /data/
 /artifacts/
+/dist/
 node_modules/
 *.sqlite
 *.sqlite-*

@@ -1,0 +1,125 @@
+name: InventoryOps CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: inventoryops-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify-node24:
+    name: Node.js 24 Verification & Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js 24.24.0
+        uses: actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f # v6
+        with:
+          node-version: "24.24.0"
+
+      - name: Verify Node.js 24 version and engines contract
+        run: |
+          node -v
+          node -e "import('./app.mjs').then(m => { const r = m.checkNode24(); if (!r.ok) { console.error(r); process.exit(1); } console.log('Node 24 verified:', r); })"
+
+      - name: Syntax check all ESM and client JS files
+        run: |
+          for f in *.mjs client.js test/*.mjs scripts/*.mjs; do
+            node --check "$f"
+          done
+
+      - name: Parse Windows PowerShell scripts
+        shell: pwsh
+        run: |
+          $paths = @("scripts/build_portable_windows.ps1", "scripts/package-release.ps1")
+          foreach ($path in $paths) {
+            $tokens = $null
+            $parseErrors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile(
+              (Join-Path $PWD $path),
+              [ref]$tokens,
+              [ref]$parseErrors
+            ) | Out-Null
+            if ($parseErrors.Count -gt 0) {
+              foreach ($parseError in $parseErrors) {
+                Write-Error ($path + ': ' + $parseError.Message)
+              }
+              exit 1
+            }
+          }
+
+      - name: Run complete automated test suite
+        run: npm test
+
+      - name: Run SQLite diagnostics check on clean temporary DB
+        run: INVENTORY_DB=/tmp/inventoryops-ci-diag.sqlite npm run check
+
+  windows-portable:
+    name: Windows Portable ZIP / x64 (Node 24.24.0)
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Build Windows portable ZIP
+        shell: pwsh
+        run: .\scripts\build_portable_windows.ps1 -OutputDirectory dist
+
+      - name: Validate extracted portable ZIP, tray menu, and launcher self-test
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $zip = Resolve-Path "dist\InventoryOps-Portable-Windows-x64.zip"
+          $shaFile = Resolve-Path "dist\InventoryOps-Portable-Windows-x64.zip.sha256"
+          $expected = ((Get-Content -LiteralPath $shaFile -Raw).Trim() -split '\s+')[0].ToLowerInvariant()
+          $actual = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($expected -ne $actual) { throw "SHA-256 mismatch: $expected != $actual" }
+
+          $extractDir = Join-Path $env:RUNNER_TEMP "InventoryOps Portable Smoke Test"
+          $dataDir = Join-Path $env:RUNNER_TEMP "InventoryOps Portable Data"
+          Expand-Archive -LiteralPath $zip -DestinationPath $extractDir -Force
+          $bundleRoot = Join-Path $extractDir "InventoryOps-Portable-Windows-x64"
+          $exe = Join-Path $bundleRoot "InventoryOps.exe"
+          $bundledNode = Join-Path $bundleRoot "runtime\node.exe"
+          if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw "InventoryOps.exe missing in extracted ZIP." }
+          if (-not (Test-Path -LiteralPath $bundledNode -PathType Leaf)) { throw "runtime\node.exe missing in extracted ZIP." }
+
+          # Synchronous WinExe invocation via Process.Start + WaitForExit
+          $menuProc = [System.Diagnostics.Process]::Start($exe, "--test-menu")
+          $menuProc.WaitForExit()
+          if ($menuProc.ExitCode -ne 0) { throw "Tray menu 40-cycle stress test failed with exit code $($menuProc.ExitCode)." }
+
+          $selfProc = [System.Diagnostics.Process]::Start($exe, "--self-test --data-dir `"$dataDir`"")
+          $selfProc.WaitForExit()
+          if ($selfProc.ExitCode -ne 0) { throw "Portable launcher --self-test failed with exit code $($selfProc.ExitCode)." }
+
+          # Verify zero lingering node.exe processes from the extracted bundle
+          $orphans = Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Where-Object {
+            $_.ExecutablePath -and $_.ExecutablePath.StartsWith($bundleRoot, [StringComparison]::OrdinalIgnoreCase)
+          }
+          if ($orphans) { throw "Found orphaned portable node.exe process after --self-test!" }
+
+      - name: Upload portable Windows artifacts
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: InventoryOps-Portable-Windows-x64
+          path: |
+            dist/InventoryOps-Portable-Windows-x64.zip
+            dist/InventoryOps-Portable-Windows-x64.zip.sha256
+          if-no-files-found: error

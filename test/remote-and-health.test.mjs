@@ -1,0 +1,155 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash, randomBytes } from 'node:crypto';
+import { once } from 'node:events';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { request as httpRequest } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { open } from '../inventory.mjs';
+import { checkNode24, server } from '../app.mjs';
+
+function sendRaw(port, { method = 'GET', path = '/', headers = {}, body = '' } = {}) {
+  return new Promise((resolve, reject) => {
+    const req = httpRequest({ hostname: '127.0.0.1', port, method, path, headers }, res => {
+      const chunks = [];
+      res.on('data', chunk => chunks.push(chunk));
+      res.on('end', () => resolve({
+        status: res.statusCode,
+        headers: res.headers,
+        body: Buffer.concat(chunks).toString('utf8')
+      }));
+    });
+    req.on('error', reject);
+    if (body) req.write(body);
+    req.end();
+  });
+}
+
+test('checkNode24 validates >=24.22.3 <25 boundary accurately', () => {
+  assert.equal(checkNode24('24.22.3').ok, true);
+  assert.equal(checkNode24('24.24.0').ok, true);
+  assert.equal(checkNode24('24.22.2').ok, false);
+  assert.equal(checkNode24('23.11.0').ok, false);
+  assert.equal(checkNode24('25.0.0').ok, false);
+  assert.equal(checkNode24('26.13.1').ok, false);
+});
+
+test('healthz, control token protection, and opt-in Cloudflare remote access gate', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'inventoryops-remote-'));
+  const db = open(join(dir, 'test.sqlite'));
+  const controlToken = randomBytes(24).toString('hex');
+  let shutdownCalled = false;
+  const service = server(db, { controlToken, onShutdown: () => { shutdownCalled = true; } });
+  service.listen(0, '127.0.0.1');
+  await once(service, 'listening');
+  const port = service.address().port;
+  const localHost = `127.0.0.1:${port}`;
+  t.after(async () => {
+    await new Promise(resolve => service.close(resolve));
+    db.close();
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  // 1. Loopback /healthz returns operational metadata and remote is disabled by default.
+  const health = await sendRaw(port, { path: '/healthz', headers: { Host: localHost } });
+  assert.equal(health.status, 200);
+  const healthJson = JSON.parse(health.body);
+  assert.equal(healthJson.status, 'ok');
+  assert.equal(healthJson.dbOk, true);
+  assert.equal(healthJson.schemaVersion, 1);
+  assert.equal(healthJson.remoteEnabled, false);
+
+  // 2. Non-loopback host is rejected by default.
+  const remoteHost = 'sample-tunnel.trycloudflare.com';
+  const rejected = await sendRaw(port, { path: '/', headers: { Host: remoteHost, 'X-Forwarded-Proto': 'https' } });
+  assert.equal(rejected.status, 400);
+
+  // 3. Control endpoints reject missing/wrong token.
+  const badCtrl = await sendRaw(port, {
+    method: 'POST', path: '/__inventoryops_remote',
+    headers: { Host: localHost, 'X-InventoryOps-Control-Token': 'wrong', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ enabled: false })
+  });
+  assert.equal(badCtrl.status, 403);
+
+  // 4. Enable remote access with 256-bit key hash via control token.
+  const rawKey = randomBytes(32).toString('base64url');
+  const saltHex = randomBytes(16).toString('hex');
+  const hashHex = createHash('sha256').update(`${saltHex}:${rawKey}`).digest('hex');
+  const enableRes = await sendRaw(port, {
+    method: 'POST', path: '/__inventoryops_remote',
+    headers: { Host: localHost, 'X-InventoryOps-Control-Token': controlToken, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ enabled: true, host: remoteHost, saltHex, hashHex })
+  });
+  assert.equal(enableRes.status, 200);
+
+  // 5. Remote access rejects plain HTTP (missing X-Forwarded-Proto: https).
+  const noHttps = await sendRaw(port, { path: '/', headers: { Host: remoteHost } });
+  assert.equal(noHttps.status, 403);
+
+  // 6. Remote /healthz returns minimal ok without leaking internal details.
+  const remoteHealth = await sendRaw(port, { path: '/healthz', headers: { Host: remoteHost, 'X-Forwarded-Proto': 'https' } });
+  assert.equal(remoteHealth.status, 200);
+  assert.deepEqual(JSON.parse(remoteHealth.body), { status: 'ok' });
+
+  // 7. Remote root shows 256-bit remote gate before login/setup; API returns 401.
+  const gatePage = await sendRaw(port, { path: '/', headers: { Host: remoteHost, 'X-Forwarded-Proto': 'https' } });
+  assert.equal(gatePage.status, 200);
+  assert.match(gatePage.body, /Ingresa la clave remota/);
+  const remoteApi = await sendRaw(port, { path: '/api/v1/products', headers: { Host: remoteHost, 'X-Forwarded-Proto': 'https' } });
+  assert.equal(remoteApi.status, 401);
+
+  // 8. Wrong key fails with 401; valid key sets Secure HttpOnly cookie and unlocks normal setup/login.
+  const wrongKey = await sendRaw(port, {
+    method: 'POST', path: '/remote-auth',
+    headers: {
+      Host: remoteHost, 'X-Forwarded-Proto': 'https',
+      Origin: `https://${remoteHost}`, 'Content-Type': 'application/x-www-form-urlencoded'
+    },
+    body: new URLSearchParams({ remote_key: 'invalid-key' }).toString()
+  });
+  assert.equal(wrongKey.status, 401);
+
+  const validKey = await sendRaw(port, {
+    method: 'POST', path: '/remote-auth',
+    headers: {
+      Host: remoteHost, 'X-Forwarded-Proto': 'https',
+      Origin: `https://${remoteHost}`, 'Content-Type': 'application/x-www-form-urlencoded'
+    },
+    body: new URLSearchParams({ remote_key: rawKey }).toString()
+  });
+  assert.equal(validKey.status, 303);
+  const remoteCookieHeader = validKey.headers['set-cookie']?.[0] ?? '';
+  assert.match(remoteCookieHeader, /inventory_remote=[a-f0-9]{64}/);
+  assert.match(remoteCookieHeader, /HttpOnly; SameSite=Strict;.*Secure/);
+  const remoteCookie = remoteCookieHeader.split(';')[0];
+
+  // After passing remote gate, normal InventoryOps setup/login is still required.
+  const afterGate = await sendRaw(port, {
+    path: '/', headers: { Host: remoteHost, 'X-Forwarded-Proto': 'https', Cookie: remoteCookie }
+  });
+  assert.equal(afterGate.status, 200);
+  assert.match(afterGate.body, /Configura tu espacio/);
+
+  // 9. Disabling remote access revokes remote sessions and blocks remote host immediately.
+  const disableRes = await sendRaw(port, {
+    method: 'POST', path: '/__inventoryops_remote',
+    headers: { Host: localHost, 'X-InventoryOps-Control-Token': controlToken, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ enabled: false })
+  });
+  assert.equal(disableRes.status, 200);
+  const afterRevoke = await sendRaw(port, {
+    path: '/', headers: { Host: remoteHost, 'X-Forwarded-Proto': 'https', Cookie: remoteCookie }
+  });
+  assert.equal(afterRevoke.status, 400);
+
+  // 10. Shutdown control endpoint invokes graceful shutdown handler.
+  const shutdownRes = await sendRaw(port, {
+    method: 'POST', path: '/__inventoryops_shutdown',
+    headers: { Host: localHost, 'X-InventoryOps-Control-Token': controlToken }
+  });
+  assert.equal(shutdownRes.status, 200);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(shutdownCalled, true);
+});
