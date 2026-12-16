@@ -153,3 +153,35 @@ test('healthz, control token protection, and opt-in Cloudflare remote access gat
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(shutdownCalled, true);
 });
+
+test('configuracion page exposes SQLite status and admin integrity verification without secrets', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'inventoryops-cfg-'));
+  const db = open(join(dir, 'cfg.sqlite'));
+  const service = server(db);
+  service.listen(0, '127.0.0.1');
+  await once(service, 'listening');
+  const port = service.address().port;
+  const base = `http://127.0.0.1:${port}`;
+  t.after(async () => {
+    await new Promise(resolve => service.close(resolve));
+    db.close();
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  const setup = await fetch(`${base}/setup`, {
+    method: 'POST', redirect: 'manual',
+    headers: { Origin: base, 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ name: 'AdminCfg', password: 'SyntheticCfgPass2026!', demo: '1' })
+  });
+  assert.equal(setup.status, 303);
+  const cookie = setup.headers.get('set-cookie').split(';')[0];
+
+  const cfgHtml = await (await fetch(`${base}/configuracion`, { headers: { Cookie: cookie } })).text();
+  assert.match(cfgHtml, /Estado de la base de datos/);
+  assert.match(cfgHtml, /Conectada y operativa/);
+  assert.match(cfgHtml, /SQLite integrado/);
+  assert.match(cfgHtml, /Desactivado \(solo loopback\)/);
+
+  const verifiedHtml = await (await fetch(`${base}/configuracion?verificar=1`, { headers: { Cookie: cookie } })).text();
+  assert.match(verifiedHtml, /Integridad verificada/);
+});

@@ -10,7 +10,7 @@ import { login, page, remoteGate } from './views.mjs';
 import { makeBackup, restore, verifyBackup } from './backup.mjs';
 
 const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
-const pages = new Set(['/', '/catalogo', '/existencias', '/movimientos', '/compras', '/conteos', '/analisis', '/planificacion', '/datos', '/admin']);
+const pages = new Set(['/', '/catalogo', '/existencias', '/movimientos', '/compras', '/conteos', '/analisis', '/planificacion', '/datos', '/configuracion', '/admin']);
 const destination = {
   master: '/catalogo', product: '/catalogo', move: '/movimientos', order: '/compras', receive: '/compras',
   close: '/compras', import: '/datos', user: '/admin', 'user-status': '/admin', 'user-password': '/admin'
@@ -321,7 +321,7 @@ export function server(db, options = {}) {
         if (path === '/admin' && user.role !== 'admin') throw new InputError('Solo un administrador puede abrir esta página.', 403);
         const exported = report(db, path, url);
         if (exported) return send(response, 200, exported[1], 'text/csv; charset=utf-8', { 'Content-Disposition': `attachment; filename="${exported[0]}"` });
-        if (pages.has(path)) return send(response, 200, page(db, user, url, csrf));
+        if (pages.has(path)) return send(response, 200, page(db, user, url, csrf, { systemStatus: path === '/configuracion' ? { ...healthPayload(), authority } : null }));
         throw new InputError('Página no encontrada.', 404);
       }
       if (path === '/setup' || path === '/login') {

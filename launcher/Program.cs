@@ -618,19 +618,27 @@ namespace InventoryOps.Launcher
             _retryBtn = new Button
             {
                 Text = "Reintentar conexión",
-                Width = 165,
-                Height = 36,
+                Width = 172,
+                Height = 38,
+                FlatStyle = FlatStyle.Flat,
+                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+                Cursor = Cursors.Hand,
                 Visible = false
             };
+            _retryBtn.FlatAppearance.BorderSize = 0;
             _retryBtn.Click += delegate { if (RetryRequested != null) { RetryRequested(); } };
 
             _fallbackBrowserBtn = new Button
             {
                 Text = "Abrir en navegador externo",
-                Width = 200,
-                Height = 36,
+                Width = 212,
+                Height = 38,
+                FlatStyle = FlatStyle.Flat,
+                Font = new Font("Segoe UI", 9.5f, FontStyle.Regular),
+                Cursor = Cursors.Hand,
                 Visible = false
             };
+            _fallbackBrowserBtn.FlatAppearance.BorderSize = 1;
             _fallbackBrowserBtn.Click += delegate { if (OpenInBrowserRequested != null) { OpenInBrowserRequested(); } };
 
             _overlay.Controls.Add(_statusLabel);
@@ -666,6 +674,13 @@ namespace InventoryOps.Launcher
             _overlay.BackColor = BackColor;
             _statusLabel.ForeColor = dark ? Color.FromArgb(232, 241, 238) : Color.FromArgb(17, 28, 25);
             _detailLabel.ForeColor = dark ? Color.FromArgb(158, 179, 171) : Color.FromArgb(75, 93, 87);
+
+            _retryBtn.BackColor = dark ? Color.FromArgb(5, 150, 105) : Color.FromArgb(4, 120, 87);
+            _retryBtn.ForeColor = Color.White;
+            _fallbackBrowserBtn.BackColor = dark ? Color.FromArgb(22, 34, 30) : Color.White;
+            _fallbackBrowserBtn.ForeColor = dark ? Color.FromArgb(232, 241, 238) : Color.FromArgb(17, 28, 25);
+            _fallbackBrowserBtn.FlatAppearance.BorderColor = dark ? Color.FromArgb(54, 78, 70) : Color.FromArgb(182, 198, 192);
+
             if (IsHandleCreated)
             {
                 NativeTheme.ApplyWindowChrome(Handle, dark, false);
@@ -674,13 +689,16 @@ namespace InventoryOps.Launcher
 
         private void LayoutOverlay()
         {
-            int maxW = Math.Max(_statusLabel.Width, _detailLabel.Width);
-            int cx = Math.Max(40, (_overlay.ClientSize.Width - maxW) / 2);
-            int cy = Math.Max(40, (_overlay.ClientSize.Height / 2) - 48);
+            int maxTextW = Math.Max(320, Math.Min(680, _overlay.ClientSize.Width - 80));
+            _detailLabel.MaximumSize = new Size(maxTextW, 0);
+            int blockW = Math.Max(_statusLabel.Width, Math.Max(_detailLabel.Width, 396));
+            int cx = Math.Max(40, (_overlay.ClientSize.Width - blockW) / 2);
+            int cy = Math.Max(40, (_overlay.ClientSize.Height / 2) - 56);
             _statusLabel.Location = new Point(cx, cy);
-            _detailLabel.Location = new Point(cx, cy + 36);
-            _retryBtn.Location = new Point(cx, cy + 78);
-            _fallbackBrowserBtn.Location = new Point(cx + 178, cy + 78);
+            _detailLabel.Location = new Point(cx, cy + _statusLabel.Height + 10);
+            int btnY = _detailLabel.Bottom + 20;
+            _retryBtn.Location = new Point(cx, btnY);
+            _fallbackBrowserBtn.Location = new Point(cx + _retryBtn.Width + 12, btnY);
         }
 
         public void ShowStatus(string heading, string detail, bool showActions)
@@ -723,7 +741,18 @@ namespace InventoryOps.Launcher
                     _webView.CoreWebView2.Settings.IsStatusBarEnabled = false;
                     _webView.CoreWebView2.NavigationCompleted += delegate(object s, CoreWebView2NavigationCompletedEventArgs args)
                     {
-                        if (args.IsSuccess)
+                        // HTTP 4xx/5xx responses (e.g. 422 form validation, 409 conflict) and cancelled/anchor
+                        // navigations are normal server responses and must NOT trigger the disconnect overlay.
+                        bool isRealConnectionFailure = !args.IsSuccess && args.HttpStatusCode == 0 && (
+                            args.WebErrorStatus == CoreWebView2WebErrorStatus.ConnectionAborted ||
+                            args.WebErrorStatus == CoreWebView2WebErrorStatus.ConnectionReset ||
+                            args.WebErrorStatus == CoreWebView2WebErrorStatus.Disconnected ||
+                            args.WebErrorStatus == CoreWebView2WebErrorStatus.CannotConnect ||
+                            args.WebErrorStatus == CoreWebView2WebErrorStatus.HostNameNotResolved ||
+                            args.WebErrorStatus == CoreWebView2WebErrorStatus.Timeout ||
+                            args.WebErrorStatus == CoreWebView2WebErrorStatus.ServerUnreachable
+                        );
+                        if (!isRealConnectionFailure)
                         {
                             _overlay.Visible = false;
                         }

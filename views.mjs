@@ -2,6 +2,7 @@ import { all, balance, one, key, displayQty, InputError } from './inventory.mjs'
 import { analyze, historyRows, historyScope, locationsQuery, productsQuery, stockRows } from './reports.mjs';
 import { loadPlan } from './planning.mjs';
 import { loadPortfolio, portfolioLimit } from './portfolio.mjs';
+import { validate } from './backup.mjs';
 import {
   e, quantity, number, date, hidden, field, select, choice, textArea,
   button, badge, link, panel, table, iconSvg, brandMark, themeControl, renderDocument
@@ -20,7 +21,7 @@ const nav = [
   ['/', 'Resumen', 'grid'], ['/catalogo', 'Catálogo', 'box'], ['/existencias', 'Existencias', 'layers'],
   ['/movimientos', 'Movimientos', 'flow'], ['/compras', 'Compras', 'cart'], ['/conteos', 'Conteos', 'check'],
   ['/analisis', 'Análisis', 'chart'], ['/planificacion', 'Planificación', 'plan'], ['/datos', 'Importar y exportar', 'file'],
-  ['/admin', 'Administración', 'lock']
+  ['/configuracion', 'Configuración', 'settings'], ['/admin', 'Administración', 'lock']
 ];
 
 export function remoteGate(error = '', remoteHost = '') {
@@ -422,6 +423,49 @@ export function page(db, user, requestUrl, csrf, options = {}) {
           </section>` : ''));
     }
   }
+  if (path === '/configuracion') {
+    const sys = options.systemStatus ?? {};
+    const journal = one(db, 'PRAGMA journal_mode')?.journal_mode ?? 'desconocido';
+    const foreignKeys = one(db, 'PRAGMA foreign_keys')?.foreign_keys === 1;
+    const counts = {
+      users: one(db, 'SELECT COUNT(*) AS count FROM users').count,
+      products: one(db, 'SELECT COUNT(*) AS count FROM products').count,
+      locations: one(db, 'SELECT COUNT(*) AS count FROM locations').count,
+      orders: one(db, 'SELECT COUNT(*) AS count FROM orders').count,
+      ledger: one(db, 'SELECT COUNT(*) AS count FROM ledger').count
+    };
+    let checkNotice = '';
+    if (admin && q.get('verificar') === '1') {
+      try {
+        validate(db);
+        checkNotice = '<p class="notice success" role="status">Integridad verificada: esquema v1, claves foráneas, saldos acumulados, recepciones y transferencias están conciliados.</p>';
+      } catch (err) {
+        checkNotice = `<p class="notice error" role="alert" tabindex="-1">${e(err.message)}</p>`;
+      }
+    }
+    const dbBadge = sys.dbOk !== false ? badge('Conectada y operativa', 'good') : badge('Requiere atención', 'danger');
+    const nodeBadge = sys.nodeCompatible ? badge('Node 24 compatible', 'good') : badge('Fuera de rango Node 24', 'warn');
+    const remoteBadge = sys.remoteEnabled ? badge('Activo vía Cloudflare HTTPS', 'good') : badge('Desactivado (solo loopback)', 'neutral');
+    content = checkNotice + panel('Estado de la base de datos', `<dl class="facts">
+      <div><dt>Motor y modo</dt><dd>SQLite integrado (node:sqlite)<small>Diario ${e(String(journal).toUpperCase())} / Claves foráneas ${foreignKeys ? 'ON' : 'OFF'}</small></dd></div>
+      <div><dt>Versión del esquema</dt><dd class="num">v${e(sys.schemaVersion ?? 1)}</dd></div>
+      <div><dt>Productos y ubicaciones</dt><dd class="num">${counts.products} productos<small>${counts.locations} ubicaciones</small></dd></div>
+      <div><dt>Libro y operaciones</dt><dd class="num">${counts.ledger} asientos<small>${counts.orders} órdenes de compra</small></dd></div>
+      <div><dt>Cuentas registradas</dt><dd class="num">${counts.users}</dd></div>
+    </dl>
+    <p class="muted note">InventoryOps utiliza una base SQLite local con libro inmutable; no requiere servidor externo. Para cambiar de archivo SQLite o crear/verificar respaldos con huella SHA-256, usa el menú de bandeja de Windows: <strong>Base de datos y respaldos...</strong></p>`,
+    `<div class="inline">${dbBadge}${admin ? link('/configuracion?verificar=1', 'Verificar integridad', 'secondary') : ''}</div>`);
+
+    content += panel('Servicio, runtime y acceso', `<dl class="facts">
+      <div><dt>Aplicación</dt><dd>InventoryOps v${e(sys.version ?? '')}</dd></div>
+      <div><dt>Runtime Node.js</dt><dd class="num">${e(sys.node ?? process.version)}<small>${nodeBadge}</small></dd></div>
+      <div><dt>Dirección local</dt><dd class="num">http://${e(sys.authority ?? '127.0.0.1')}</dd></div>
+      <div><dt>Acceso remoto</dt><dd>${remoteBadge}${sys.remoteHost ? `<small>${e(sys.remoteHost)}</small>` : ''}</dd></div>
+      <div><dt>Tiempo en ejecución</dt><dd class="num">${number(sys.uptimeSeconds ?? 0)} s</dd></div>
+    </dl>
+    <p class="muted note">El acceso remoto por Cloudflare Quick Tunnel permanece desactivado por defecto y requiere clave criptográfica de 256 bits más inicio de sesión normal. Adminístralo desde el menú de bandeja de Windows: <strong>Acceso remoto (Cloudflare)...</strong></p>`,
+    link('/datos', 'Ir a importar y exportar', 'text-link'));
+  }
   if (path === '/admin' && admin) {
     const users = all(db, 'SELECT id,name,role,active FROM users ORDER BY name');
     content = panel('Usuarios y permisos', table(['Usuario', 'Rol', 'Estado', 'Acciones'], users.map(row => [
@@ -446,6 +490,7 @@ export function page(db, user, requestUrl, csrf, options = {}) {
     '/analisis': 'Consulta la demanda observada y prioriza las compras.',
     '/planificacion': 'Ajusta demanda, plazo y capacidad antes de revisar una compra.',
     '/datos': 'Valida catálogos y descarga reportes de operación.',
+    '/configuracion': 'Consulta el estado de la base de datos SQLite, runtime Node 24 y conectividad.',
     '/admin': 'Administra accesos y revisa operaciones registradas.'
   }[path];
   return renderDocument(title, `<a class="skip" href="#main">Saltar al contenido</a><div class="shell">
