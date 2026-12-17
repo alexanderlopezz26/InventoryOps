@@ -71,4 +71,50 @@ if (file) {
   });
 }
 
+for (const bar of document.querySelectorAll('[data-scan-bar]')) {
+  const input = bar.querySelector('[data-scan-input]');
+  const btn = bar.querySelector('[data-scan-btn]');
+  const status = bar.querySelector('[data-scan-status]');
+  const panel = bar.closest('section') ?? document;
+  const form = panel.querySelector('form[data-movement], form.filters');
+  const productSelect = form?.elements?.product;
+  const locationSelect = form?.elements?.location;
+  if (!input || !productSelect) continue;
+  const lookup = async () => {
+    const q = input.value.trim();
+    if (!q) return;
+    status.textContent = 'Buscando…';
+    try {
+      const params = new URLSearchParams({ q, limit: '5' });
+      if (locationSelect?.value) params.set('location', locationSelect.value);
+      const res = await fetch('/api/v1/lookup?' + params, { credentials: 'same-origin' });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const payload = await res.json();
+      const first = payload.data?.[0];
+      if (!first) {
+        status.textContent = 'Sin coincidencias.';
+        return;
+      }
+      productSelect.value = String(first.id);
+      const qty = first.balance / (payload.quantityScale || 1000);
+      const extra = payload.data.length > 1 && !payload.exact ? ` (+${payload.data.length - 1})` : '';
+      status.textContent = `${first.sku} · ${first.name} · Saldo: ${qty} ${first.unit}${extra}`;
+      if (form.elements.quantity) {
+        form.elements.quantity.focus();
+      } else {
+        productSelect.focus();
+      }
+    } catch {
+      status.textContent = 'No se pudo consultar el catálogo.';
+    }
+  };
+  btn?.addEventListener('click', lookup);
+  input.addEventListener('keydown', event => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      lookup();
+    }
+  });
+}
+
 document.querySelector('[role="alert"][tabindex="-1"]')?.focus();

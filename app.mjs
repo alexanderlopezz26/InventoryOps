@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { all, one, run, open, transaction, mutate, credentials, checkPassword, key, digest, now, str, integer, InputError } from './inventory.mjs';
-import { analyze, csv, historyRows, historyScope, importHeader, importProducts, stockCSV } from './reports.mjs';
+import { analyze, csv, historyRows, historyScope, importHeader, importProducts, lookupProducts, stockCSV } from './reports.mjs';
 import { seedDemo } from './demo.mjs';
 import { login, page, remoteGate } from './views.mjs';
 import { makeBackup, restore, verifyBackup } from './backup.mjs';
@@ -12,18 +12,21 @@ import { makeBackup, restore, verifyBackup } from './backup.mjs';
 const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
 const pages = new Set(['/', '/catalogo', '/existencias', '/movimientos', '/compras', '/conteos', '/analisis', '/planificacion', '/datos', '/configuracion', '/admin']);
 const destination = {
-  master: '/catalogo', product: '/catalogo', move: '/movimientos', order: '/compras', receive: '/compras',
+  master: '/catalogo', product: '/catalogo', move: '/movimientos', 'batch-count': '/conteos', order: '/compras', receive: '/compras',
   close: '/compras', import: '/datos', user: '/admin', 'user-status': '/admin', 'user-password': '/admin'
 };
 const formFields = {
   master: 'kind id name warehouse lead', product: 'id sku name category unit supplier barcode cost minimum',
-  move: 'kind product location destination quantity note version', order: 'supplier location due note lines',
+  move: 'kind product location destination quantity note version', 'batch-count': 'location note counts',
+  order: 'supplier location due note lines',
   receive: 'line quantity note order', close: 'id note', import: 'csv confirm',
   user: 'name role password', 'user-status': 'id active', 'user-password': 'id password'
 };
 const resources = {
   '/style.css': ['text/css; charset=utf-8', readFileSync(new URL('./style.css', import.meta.url))],
-  '/client.js': ['text/javascript; charset=utf-8', readFileSync(new URL('./client.js', import.meta.url))]
+  '/client.js': ['text/javascript; charset=utf-8', readFileSync(new URL('./client.js', import.meta.url))],
+  '/i18n.js': ['text/javascript; charset=utf-8', readFileSync(new URL('./i18n.js', import.meta.url))],
+  '/favicon.svg': ['image/svg+xml; charset=utf-8', readFileSync(new URL('./favicon.svg', import.meta.url))]
 };
 const sessionTime = 12 * 60 * 60 * 1000;
 const remoteSessionTime = 4 * 60 * 60 * 1000;
@@ -106,8 +109,8 @@ async function payload(request) {
   const fields = new URLSearchParams(raw);
   const result = Object.create(null);
   for (const [name, value] of fields) {
-    if (name === 'item' || name === 'qty') continue;
-    if (name === 'lines') throw new InputError('Renglones incorrectos.', 400);
+    if (name === 'item' || name === 'qty' || name === 'count_product' || name === 'count_version' || name === 'count_qty') continue;
+    if (name === 'lines' || name === 'counts') throw new InputError('Renglones incorrectos.', 400);
     if (Object.hasOwn(result, name)) throw new InputError('El formulario contiene campos repetidos.', 400);
     result[name] = value;
   }
@@ -116,6 +119,15 @@ async function payload(request) {
     const quantities = fields.getAll('qty');
     if (items.length !== quantities.length || items.length > 100) throw new InputError('Renglones incorrectos.');
     result.lines = items.map((product, index) => ({ product, quantity: quantities[index] }));
+  }
+  if (fields.has('count_product') || fields.has('count_version') || fields.has('count_qty')) {
+    const products = fields.getAll('count_product');
+    const versions = fields.getAll('count_version');
+    const quantities = fields.getAll('count_qty');
+    if (products.length !== versions.length || products.length !== quantities.length || products.length > 100) {
+      throw new InputError('Renglones de conteo incorrectos.');
+    }
+    result.counts = products.map((product, index) => ({ product, version: versions[index], quantity: quantities[index] }));
   }
   return result;
 }
@@ -137,6 +149,13 @@ function report(db, path, url) {
 }
 
 function api(db, path, url) {
+  if (path === '/api/v1/lookup') {
+    const q = str(url.searchParams.get('q'), 'Búsqueda', 120);
+    const location = url.searchParams.get('location') ? integer(url.searchParams.get('location'), 'Ubicación', 0) : 0;
+    const limit = url.searchParams.has('limit') ? integer(url.searchParams.get('limit'), 'Límite', 1, 25) : 10;
+    const found = lookupProducts(db, q, location, limit);
+    return JSON.stringify({ quantityScale: 1000, costScale: 100, exact: found.exact, data: found.data });
+  }
   const limit = url.searchParams.has('limit') ? integer(url.searchParams.get('limit'), 'Límite', 1, 200) : 100;
   const after = url.searchParams.has('after') ? integer(url.searchParams.get('after'), 'Cursor', 0, Number.MAX_SAFE_INTEGER) : 0;
   const queries = {
@@ -391,8 +410,13 @@ export function server(db, options = {}) {
         query.set('orden', order);
       }
       if (target === '/conteos') {
-        query.set('product', input.product);
-        query.set('location', input.location);
+        if (action === 'batch-count') {
+          query.set('modo', 'lote');
+          query.set('location', input.location);
+        } else {
+          query.set('product', input.product);
+          query.set('location', input.location);
+        }
       }
       return redirect(response, target + '?' + query);
     } catch (error) {
@@ -409,7 +433,12 @@ export function server(db, options = {}) {
       if (user && action && Object.hasOwn(destination, action) && status !== 403 && status !== 500) {
         delete input.password;
         const back = action === 'move' && input.kind === 'count' ? '/conteos' : destination[action];
-        return send(response, status, page(db, user, new URL(back, 'http://127.0.0.1'), csrf, {
+        const backUrl = new URL(back, 'http://127.0.0.1');
+        if (action === 'batch-count') {
+          backUrl.searchParams.set('modo', 'lote');
+          if (input.location) backUrl.searchParams.set('location', input.location);
+        }
+        return send(response, status, page(db, user, backUrl, csrf, {
           error: message, status, action, values: input, order: input.order ?? input.id
         }));
       }

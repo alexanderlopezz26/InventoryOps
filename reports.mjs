@@ -195,9 +195,70 @@ export function csv(rows) {
 }
 
 export function stockRows(db) {
-  return all(db, `SELECT s.*,p.sku,p.name,u.name AS unit,l.place
+  return all(db, `SELECT s.*,p.sku,p.name,p.barcode,u.name AS unit,l.place
     FROM stock s JOIN products p ON p.id=s.product JOIN units u ON u.id=p.unit
     JOIN (${locationsQuery}) l ON l.id=s.location ORDER BY p.sku,l.place`);
+}
+
+export function paginate(rows, pageParam, perPage = 50) {
+  const total = rows.length;
+  const totalPages = Math.max(1, Math.ceil(total / perPage));
+  const raw = Number(pageParam);
+  const page = Number.isSafeInteger(raw) && raw >= 1 ? Math.min(raw, totalPages) : 1;
+  const start = (page - 1) * perPage;
+  const end = Math.min(start + perPage, total);
+  return { page, totalPages, total, start, end, slice: rows.slice(start, end) };
+}
+
+export function lookupProducts(db, query, location = 0, limit = 10) {
+  const clean = String(query ?? '').trim();
+  if (!clean || clean.length > 120) return { exact: false, data: [] };
+  const upper = clean.normalize('NFC').toUpperCase();
+  const stockSql = location > 0
+    ? `COALESCE((SELECT balance FROM ledger WHERE product=p.id AND location=? ORDER BY id DESC LIMIT 1),0) AS balance,
+       COALESCE((SELECT id FROM ledger WHERE product=p.id AND location=? ORDER BY id DESC LIMIT 1),0) AS version`
+    : `COALESCE((SELECT SUM(balance) FROM stock WHERE product=p.id),0) AS balance, 0 AS version`;
+  const stockArgs = location > 0 ? [location, location] : [];
+  const exact = all(db, `SELECT p.id,p.sku,p.name,p.barcode,u.name AS unit,c.name AS category,${stockSql}
+    FROM products p JOIN units u ON u.id=p.unit JOIN categories c ON c.id=p.category
+    WHERE p.barcode=? OR p.sku=? ORDER BY p.sku LIMIT ?`, ...stockArgs, clean, upper, limit);
+  if (exact.length) return { exact: true, data: exact };
+  const pattern = `%${clean.replace(/[\\%_]/g, '\\$&')}%`;
+  const partial = all(db, `SELECT p.id,p.sku,p.name,p.barcode,u.name AS unit,c.name AS category,${stockSql}
+    FROM products p JOIN units u ON u.id=p.unit JOIN categories c ON c.id=p.category
+    WHERE p.sku LIKE ? ESCAPE '\\' OR p.barcode LIKE ? ESCAPE '\\' OR p.name LIKE ? ESCAPE '\\'
+    ORDER BY p.sku LIMIT ?`, ...stockArgs, pattern, pattern, pattern, limit);
+  return { exact: false, data: partial };
+}
+
+export function supplierReplenishmentGroups(rows) {
+  const groups = new Map();
+  for (const row of rows) {
+    if (row.suggestion <= 0 || !row.supplierId) continue;
+    let group = groups.get(row.supplierId);
+    if (!group) {
+      group = { supplierId: row.supplierId, supplier: row.supplier, skuCount: 0, riskCount: 0, totalCostCents: 0n, items: [] };
+      groups.set(row.supplierId, group);
+    }
+    group.skuCount++;
+    if (row.risk) group.riskCount++;
+    group.totalCostCents += (BigInt(row.suggestion) * BigInt(row.unitCost) + 999n) / 1000n;
+    group.items.push(row);
+  }
+  return [...groups.values()].sort((a, b) => b.riskCount - a.riskCount || Number(b.totalCostCents - a.totalCostCents) || a.supplier.localeCompare(b.supplier));
+}
+
+export function locationCountSheet(db, location, search = '', hideZero = false, limit = 50) {
+  const clean = String(search ?? '').trim().toLocaleLowerCase('es');
+  const rows = all(db, `SELECT p.id,p.sku,p.name,p.barcode,u.name AS unit,
+    COALESCE(s.balance,0) AS balance, COALESCE(s.version,0) AS version
+    FROM products p JOIN units u ON u.id=p.unit
+    LEFT JOIN stock s ON s.product=p.id AND s.location=?
+    ORDER BY CASE WHEN COALESCE(s.balance,0)>0 THEN 0 ELSE 1 END, p.sku`, location);
+  return rows.filter(row =>
+    (!hideZero || row.balance > 0) &&
+    (!clean || [row.sku, row.name, row.barcode].some(v => v?.toLocaleLowerCase('es').includes(clean)))
+  ).slice(0, limit);
 }
 
 export const stockCSV = db => csv([

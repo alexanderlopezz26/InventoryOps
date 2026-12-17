@@ -1,5 +1,5 @@
 import { all, balance, one, key, displayQty, InputError } from './inventory.mjs';
-import { analyze, historyRows, historyScope, locationsQuery, productsQuery, stockRows } from './reports.mjs';
+import { analyze, historyRows, historyScope, locationCountSheet, locationsQuery, paginate, productsQuery, stockRows, supplierReplenishmentGroups } from './reports.mjs';
 import { loadPlan } from './planning.mjs';
 import { loadPortfolio, portfolioLimit } from './portfolio.mjs';
 import { validate } from './backup.mjs';
@@ -68,6 +68,32 @@ function chart(rows) {
     ${points.map(([day, value]) => `<span title="${day} — ${quantity(value)}"><meter min="0" max="${max}" value="${value}">${quantity(value)}</meter></span>`).join('')}
     </div><div class="chart-axis"><span>${points[0][0]}</span><span>${points.at(-1)[0]}</span></div>
     <details><summary>Ver valores diarios</summary>${table(['Fecha', 'Salidas'], points.map(([day, value]) => [day, quantity(value)]))}</details>`;
+}
+
+function pager(basePath, q, paged) {
+  if (paged.total === 0) return '';
+  const summary = `<span class="muted note">Mostrando ${paged.start + 1}–${paged.end} de ${paged.total}</span>`;
+  if (paged.totalPages <= 1) return `<div class="pager">${summary}</div>`;
+  const href = targetPage => {
+    const next = new URLSearchParams(q);
+    if (targetPage <= 1) next.delete('page');
+    else next.set('page', String(targetPage));
+    const qs = next.toString();
+    return basePath + (qs ? '?' + qs : '');
+  };
+  return `<div class="pager">${summary}<div class="inline">
+    ${paged.page > 1 ? link(href(paged.page - 1), 'Anterior', 'text-link pagination') : ''}
+    <span class="muted note">Página ${paged.page} / ${paged.totalPages}</span>
+    ${paged.page < paged.totalPages ? link(href(paged.page + 1), 'Siguiente', 'text-link pagination') : ''}
+  </div></div>`;
+}
+
+function scanBar() {
+  return `<div class="scan-bar" data-scan-bar>
+    <label>Escanear código de barras o SKU<input type="search" data-scan-input placeholder="Escanea código o escribe SKU y pulsa Enter" autocomplete="off" maxlength="120"></label>
+    <button type="button" class="secondary" data-scan-btn>Buscar</button>
+    <span class="scan-status muted" data-scan-status aria-live="polite"></span>
+  </div>`;
 }
 
 function dashboard(db) {
@@ -260,10 +286,11 @@ export function page(db, user, requestUrl, csrf, options = {}) {
   if (path === '/catalogo') {
     const search = (q.get('q') ?? '').toLocaleLowerCase('es');
     const items = productList().filter(row => [row.name, row.sku, row.barcode, row.category_name].some(value => value?.toLocaleLowerCase('es').includes(search)));
+    const paged = paginate(items, q.get('page'), 50);
     content = panel('Productos', `<form class="filters">${field('Buscar SKU, nombre, categoría o código', 'q', q.get('q'), 'maxlength="120"')}${button('Buscar', 'secondary')}</form>` +
-      table(['SKU', 'Producto', 'Categoría', 'Unidad', 'Proveedor', 'Mínimo', 'Código de barras'], items.map(row => [
+      table(['SKU', 'Producto', 'Categoría', 'Unidad', 'Proveedor', 'Mínimo', 'Código de barras'], paged.slice.map(row => [
         admin ? link('/catalogo?producto=' + row.id, e(row.sku), 'text-link') : e(row.sku), e(row.name), e(row.category_name), e(row.unit_name), e(row.supplier_name ?? '—'),
-        `<span class="num">${quantity(row.minimum)}</span>`, e(row.barcode ?? '—')])), admin ? link('/catalogo?producto=nuevo#producto', 'Nuevo producto', 'primary') : '');
+        `<span class="num">${quantity(row.minimum)}</span>`, e(row.barcode ?? '—')])) + pager('/catalogo', q, paged), admin ? link('/catalogo?producto=nuevo#producto', 'Nuevo producto', 'primary') : '');
     if (admin && (q.has('producto') || options.action === 'product')) {
       const item = one(db, 'SELECT * FROM products WHERE id=?', Number(q.get('producto')) || 0) ?? {};
       const input = { ...item, cost: item.cost == null ? '0' : item.cost / 100, minimum: item.minimum == null ? '0' : displayQty(item.minimum), ...draft('product') };
@@ -294,18 +321,19 @@ export function page(db, user, requestUrl, csrf, options = {}) {
   if (path === '/existencias') {
     const search = (q.get('q') ?? '').toLocaleLowerCase('es');
     const rows = stockRows(db).filter(row => (!q.get('location') || String(row.location) === q.get('location')) &&
-      [row.sku, row.name].some(value => value.toLocaleLowerCase('es').includes(search)));
-    content = panel('Saldo por ubicación', `<form class="filters">${field('Buscar producto', 'q', q.get('q'), 'maxlength="120"')}
+      [row.sku, row.name, row.barcode].some(value => value?.toLocaleLowerCase('es').includes(search)));
+    const paged = paginate(rows, q.get('page'), 50);
+    content = panel('Saldo por ubicación', `<form class="filters">${field('Buscar SKU, nombre o código de barras', 'q', q.get('q'), 'maxlength="120"')}
       ${select('Ubicación', 'location', places(), q.get('location'), true)}${button('Filtrar', 'secondary')}</form>` +
-      table(['SKU', 'Producto', 'Ubicación', 'Saldo', 'Unidad', 'Trazabilidad'], rows.map(row => [
+      table(['SKU', 'Producto', 'Ubicación', 'Saldo', 'Unidad', 'Trazabilidad'], paged.slice.map(row => [
         e(row.sku), e(row.name), e(row.place), `<span class="num">${quantity(row.balance)}</span>`, e(row.unit),
         link(`/movimientos?product=${row.product}&location=${row.location}#historial`, `Ver movimientos<span class="visually-hidden"> de ${e(row.sku)} en ${e(row.place)}</span>`, 'text-link')
       ]),
-      'Todavía no hay saldos para este filtro. Registra una entrada o recepción para crear existencias.'), link('/export/stock', 'Descargar CSV', 'text-link'));
+      'Todavía no hay saldos para este filtro. Registra una entrada o recepción para crear existencias.') + pager('/existencias', q, paged), link('/export/stock', 'Descargar CSV', 'text-link'));
   }
   if (path === '/movimientos') {
     const input = draft('move');
-    if (editor) content = panel('Registrar movimiento', form('move',
+    if (editor) content = panel('Registrar movimiento', scanBar() + form('move',
       select('Tipo de movimiento', 'kind', Object.entries(actionLabels).slice(0, 7), input.kind ?? 'in') +
       select('Producto', 'product', productChoices(), input.product) + select('Ubicación', 'location', places(), input.location) +
       select('Destino de transferencia', 'destination', places(), input.destination, true) +
@@ -330,18 +358,48 @@ export function page(db, user, requestUrl, csrf, options = {}) {
       link('/export/history' + (scope.size ? '?' + scope : ''), scope.size ? 'Descargar CSV filtrado' : 'Descargar CSV', 'text-link'))}</div>`;
   }
   if (path === '/conteos') {
-    const input = draft('move');
-    const product = Number(q.get('product') ?? input.product);
-    const location = Number(q.get('location') ?? input.location);
-    const selected = productChoices().find(([id]) => id === product)?.[1];
-    const place = places().find(([id]) => id === location)?.[1];
-    const stock = selected && place ? balance(db, product, location) : null;
-    content = (editor ? panel('Conciliar conteo físico', `<form class="filters">
-      ${select('Producto', 'product', productChoices(), product)}${select('Ubicación', 'location', places(), location)}${button('Consultar saldo', 'secondary')}</form>
-      ${stock ? `<p class="notice">Saldo registrado para ${e(selected)} en ${e(place)}: <strong class="num">${quantity(stock.balance)}</strong>.</p>` +
-      form('move', hidden('kind', 'count') + hidden('product', product) + hidden('location', location) + hidden('version', stock.version) +
-        field('Cantidad contada', 'quantity', options.status === 409 ? '' : input.quantity, qtyAttrs) + field('Motivo o referencia', 'note', input.note, 'required maxlength="240"'),
-        'Conciliar inventario') : ''}`) : '') + panel('Conteos registrados', table(['Producto', 'Ubicación', 'Registrado', 'Contado', 'Diferencia', 'Fecha UTC', 'Responsable / motivo'],
+    const batchMode = q.get('modo') === 'lote' || options.action === 'batch-count';
+    let topPanel = '';
+    if (editor && batchMode) {
+      const batchInput = draft('batch-count');
+      const location = Number(q.get('location') ?? batchInput.location);
+      const hideZero = q.get('hideZero') === '1';
+      const place = places().find(([id]) => id === location)?.[1];
+      const sheet = place ? locationCountSheet(db, location, q.get('q') ?? '', hideZero, 50) : [];
+      const draftQty = new Map((batchInput.counts ?? []).map(item => [String(item.product), item.quantity]));
+      topPanel = panel('Conteo cíclico por ubicación', `<form class="filters" method="get" action="/conteos">
+        ${hidden('modo', 'lote')}
+        ${select('Ubicación', 'location', places(), location)}
+        ${field('Filtrar SKU, nombre o código', 'q', q.get('q'), 'maxlength="120"')}
+        <label class="checkbox"><input type="checkbox" name="hideZero" value="1"${hideZero ? ' checked' : ''}> Ocultar saldos en cero</label>
+        ${button('Cargar hoja', 'secondary')}</form>` +
+        (place ? (sheet.length ? `<p class="notice">Hoja abierta para <strong>${e(place)}</strong> (${sheet.length} productos). Captura solo las cantidades contadas; las filas vacías se omiten.</p>` +
+          form('batch-count', hidden('location', location) +
+            `<div class="wide">${table(['SKU', 'Producto', 'Registrado', 'Cantidad contada'], sheet.map(row => [
+              e(row.sku), `${e(row.name)}<small>${e(row.unit)}</small>`,
+              `<span class="num">${quantity(row.balance)}</span>`,
+              `${hidden('count_product', row.id)}${hidden('count_version', row.version)}<input type="text" name="count_qty" value="${e(options.status === 409 ? '' : (draftQty.get(String(row.id)) ?? ''))}" inputmode="decimal" placeholder="Omitir" aria-label="Cantidad contada de ${e(row.sku)}" class="qty-input">`
+            ]))}</div>` +
+            field('Motivo o referencia', 'note', batchInput.note, 'required maxlength="240"'),
+            'Conciliar lote') : '<p class="empty">No hay productos para este filtro en la ubicación seleccionada.</p>') :
+          '<p class="empty">Selecciona una ubicación para abrir su hoja de conteo cíclico.</p>'),
+        link('/conteos', 'Conteo individual', 'text-link'));
+    } else if (editor) {
+      const input = draft('move');
+      const product = Number(q.get('product') ?? input.product);
+      const location = Number(q.get('location') ?? input.location);
+      const selected = productChoices().find(([id]) => id === product)?.[1];
+      const place = places().find(([id]) => id === location)?.[1];
+      const stock = selected && place ? balance(db, product, location) : null;
+      topPanel = panel('Conciliar conteo físico', scanBar() + `<form class="filters">
+        ${select('Producto', 'product', productChoices(), product)}${select('Ubicación', 'location', places(), location)}${button('Consultar saldo', 'secondary')}</form>
+        ${stock ? `<p class="notice">Saldo registrado para ${e(selected)} en ${e(place)}: <strong class="num">${quantity(stock.balance)}</strong>.</p>` +
+        form('move', hidden('kind', 'count') + hidden('product', product) + hidden('location', location) + hidden('version', stock.version) +
+          field('Cantidad contada', 'quantity', options.status === 409 ? '' : input.quantity, qtyAttrs) + field('Motivo o referencia', 'note', input.note, 'required maxlength="240"'),
+          'Conciliar inventario') : ''}`,
+        link('/conteos?modo=lote', 'Conteo por ubicación', 'text-link'));
+    }
+    content = topPanel + panel('Conteos registrados', table(['Producto', 'Ubicación', 'Registrado', 'Contado', 'Diferencia', 'Fecha UTC', 'Responsable / motivo'],
       all(db, "SELECT * FROM history WHERE action='count' ORDER BY id DESC LIMIT 100").map(row =>
         [e(row.sku), e(row.place), `<span class="num">${quantity(row.prior)}</span>`, `<span class="num">${quantity(row.counted)}</span>`, `<span class="num">${quantity(row.delta)}</span>`, `<span class="num">${date(row.at)}</span>`, `${e(row.actor)}<small>${e(row.note)}</small>`])));
   }
@@ -358,6 +416,13 @@ export function page(db, user, requestUrl, csrf, options = {}) {
       ])), `<div class="inline">${q.get('estado') === 'pendiente' ? link('/compras', 'Todas', 'text-link') : link('/compras?estado=pendiente', 'Pendientes', 'text-link')}
       ${editor ? link('/compras?nueva=1#nueva', 'Nueva orden', 'primary') : ''}</div>`);
     if (editor && (q.has('nueva') || options.action === 'order')) {
+      let prefillLines = null;
+      if (q.get('reponer') === '1' && q.get('proveedor')) {
+        const supId = Number(q.get('proveedor'));
+        const locId = Number(q.get('ubicacion')) || 0;
+        const suggested = analyze(db, locId).filter(row => row.supplierId === supId && row.suggestion > 0).slice(0, 100);
+        if (suggested.length) prefillLines = suggested.map(row => ({ product: String(row.id), quantity: displayQty(row.suggestion) }));
+      }
       const input = { supplier: q.get('proveedor'), location: q.get('ubicacion'), due: q.get('entrega'), ...draft('order') };
       const choices = productChoices();
       const line = item => `<div class="purchase-line">${select('Producto', 'item', choices, item?.product, true)}
@@ -365,7 +430,7 @@ export function page(db, user, requestUrl, csrf, options = {}) {
       content += `<div id="nueva">${panel('Nueva orden de compra', form('order',
         select('Proveedor', 'supplier', choice(all(db, 'SELECT * FROM suppliers ORDER BY name')), input.supplier) + select('Destino', 'location', places(), input.location) +
         field('Fecha esperada (opcional)', 'due', input.due, 'type="date"') + field('Referencia (opcional)', 'note', input.note, 'maxlength="240"') +
-        `<fieldset class="wide"><legend>Productos solicitados</legend><div data-lines>${(input.lines ?? [{ product: q.get('producto'), quantity: q.get('cantidad') }, {}, {}]).map(line).join('')}</div>
+        `<fieldset class="wide"><legend>Productos solicitados</legend><div data-lines>${(input.lines ?? prefillLines ?? [{ product: q.get('producto'), quantity: q.get('cantidad') }, {}, {}]).map(line).join('')}</div>
         <template data-line>${line({})}</template><button type="button" class="secondary" data-add-line hidden>Agregar renglón</button></fieldset>`, 'Crear orden'))}</div>`;
     }
     if (order) {
@@ -382,16 +447,38 @@ export function page(db, user, requestUrl, csrf, options = {}) {
     }
   }
   if (path === '/analisis') {
-    const rows = analyze(db, Number(q.get('location')) || 0);
+    const locParam = Number(q.get('location')) || 0;
+    const allRows = analyze(db, locParam);
+    const search = (q.get('q') ?? '').toLocaleLowerCase('es');
+    const signal = q.get('signal') ?? '';
+    const matchesSignal = row => !signal || (signal === 'risk' && row.risk) || (signal === 'low' && row.low) ||
+      (signal === 'suggestion' && row.suggestion > 0) || (signal === 'excess' && row.excess) ||
+      (signal === 'slow' && row.slow) || (signal === 'stagnant' && row.stagnant);
+    const filtered = allRows.filter(row => matchesSignal(row) && (!search || [row.sku, row.name, row.supplier].some(v => v?.toLocaleLowerCase('es').includes(search))));
+    const paged = paginate(filtered, q.get('page'), 50);
     const status = row => [row.risk && badge('Riesgo', 'danger'), row.low && badge('Bajo', 'warn'), row.excess && badge('Exceso', 'warn'),
       row.stagnant && badge('Sin rotación'), row.slow && badge('Rotación baja'), row.days < 28 && badge('Historial corto')].filter(Boolean).join(' ') || badge('En rango', 'good');
-    content = panel('Reabastecimiento y rotación', `<form class="filters">${select('Ubicación', 'location', places(), q.get('location'), true)}${button('Aplicar', 'secondary')}</form>
+    const signalChoices = [['risk', 'Riesgo de desabasto'], ['low', 'Existencia baja'], ['suggestion', 'Con compra sugerida'], ['excess', 'Exceso'], ['slow', 'Rotación baja'], ['stagnant', 'Sin rotación']];
+    content = panel('Reabastecimiento y rotación', `<form class="filters">${field('Buscar SKU, producto o proveedor', 'q', q.get('q'), 'maxlength="120"')}${select('Ubicación', 'location', places(), q.get('location'), true)}${select('Señal', 'signal', signalChoices, signal, true)}${button('Aplicar', 'secondary')}</form>
       <p class="muted note">Demanda registrada en salidas. Rotación y ABC de hasta 90 días cerrados. La compra sugerida descuenta recepciones esperadas dentro del plazo.</p>` +
-      table(['Producto', 'ABC', 'Señales', 'Saldo', 'Pendiente / vencido', 'Seguridad', 'Reorden', 'Rotación', 'Compra sugerida'], rows.map(row => [
+      table(['Producto', 'ABC', 'Señales', 'Saldo', 'Pendiente / vencido', 'Seguridad', 'Reorden', 'Rotación', 'Compra sugerida'], paged.slice.map(row => [
         link(`/analisis?location=${q.get('location') || ''}&product=${row.id}#detalle`, e(row.sku), 'text-link') + `<small>${e(row.name)}</small>`, row.abc, status(row),
         `<span class="num">${quantity(row.stock)}</span>`, `<span class="num">${quantity(row.pending)} / ${quantity(row.overdue)}</span>`, `<span class="num">${quantity(row.safety)}</span>`, `<span class="num">${quantity(row.reorder)}</span>`, `<span class="num">${number(row.turnover)}</span>`,
-        `<strong class="num">${quantity(row.suggestion)}</strong> <small>${e(row.unit)}</small>`])), link('/export/analysis' + (q.get('location') ? '?location=' + encodeURIComponent(q.get('location')) : ''), 'Descargar CSV', 'text-link'));
-    const row = rows.find(row => String(row.id) === q.get('product'));
+        `<strong class="num">${quantity(row.suggestion)}</strong> <small>${e(row.unit)}</small>`])) + pager('/analisis', q, paged), link('/export/analysis' + (q.get('location') ? '?location=' + encodeURIComponent(q.get('location')) : ''), 'Descargar CSV', 'text-link'));
+    const groups = supplierReplenishmentGroups(allRows);
+    const money = cents => `${number(cents / 100n)}.${String(cents % 100n).padStart(2, '0')}`;
+    if (groups.length) {
+      content += panel('Reabastecimiento consolidado por proveedor', table(['Proveedor', 'SKUs sugeridos', 'En riesgo', 'Costo estimado', 'Acción'],
+        groups.map(group => [
+          e(group.supplier), `<span class="num">${group.skuCount}</span>`,
+          group.riskCount ? badge(String(group.riskCount), 'danger') : '<span class="num">0</span>',
+          `<span class="num">${money(group.totalCostCents)}</span>`,
+          editor ? link('/compras?' + new URLSearchParams({
+            nueva: '1', proveedor: group.supplierId, ubicacion: q.get('location') ?? '', reponer: '1'
+          }) + '#nueva', 'Preparar orden consolidada', 'secondary') : '—'
+        ])));
+    }
+    const row = allRows.find(row => String(row.id) === q.get('product'));
     const requisition = row && editor && row.suggestion > 0 ? link('/compras?' + new URLSearchParams({
       nueva: '1', producto: row.id, cantidad: displayQty(row.suggestion), proveedor: row.supplierId ?? '', ubicacion: q.get('location') ?? ''
     }) + '#nueva', 'Preparar orden', 'primary') : '';

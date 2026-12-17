@@ -117,8 +117,12 @@ try {
   await navigate('/movimientos');
   await heading('Registrar movimiento');
   await waitFor('document.querySelector("form[data-movement] select[name=destination]").disabled');
+  // Test keyboard-wedge barcode/SKU quick-scan bar
+  await value(`var scan = document.querySelector('[data-scan-input]'); scan.value='EMP-001'; scan.focus(); true`);
+  await keys('Enter','Enter',13);
+  await waitFor('document.querySelector("[data-scan-status]")?.textContent.includes("EMP-001")');
   await value(`var form = document.querySelector('form[data-movement]');
-    form.elements.product.value='1'; form.elements.location.value='1'; form.elements.quantity.value='1.25';
+    form.elements.location.value='1'; form.elements.quantity.value='1.25';
     form.elements.note.value='Entrada desde navegador'; form.elements.note.focus(); true`);
   await keys('Tab','Tab',9);
   assert.equal(await value('document.activeElement.textContent'),'Registrar movimiento');
@@ -127,6 +131,16 @@ try {
   await heading('Entrada desde navegador');
   await navigate('/movimientos');
   await heading('Entrada desde navegador');
+
+  // Test location batch cycle count workflow
+  await navigate('/conteos?modo=lote&location=1&hideZero=1');
+  await heading('Conteo cíclico por ubicación');
+  await value(`var qtyInput = document.querySelector('input[name="count_qty"]'); qtyInput.value='10';
+    var noteInput = document.querySelector('form[action="/batch-count"] input[name="note"]'); noteInput.value='Conteo cíclico navegador';
+    document.querySelector('form[action="/batch-count"] button[type="submit"], form[action="/batch-count"] button').focus(); true`);
+  await keys('Enter','Enter',13);
+  await heading('Operación guardada.');
+  await heading('Conteo cíclico navegador');
 
   await navigate('/existencias');
   await heading('Saldo por ubicación');

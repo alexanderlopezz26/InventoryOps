@@ -830,31 +830,15 @@ namespace InventoryOps.Launcher
             _mainWindow.OpenInBrowserRequested += delegate { OpenInExternalBrowser(); };
             _mainWindow.RetryRequested += delegate { StartServerAndConnect(); };
 
-            _themeMenuEntry = ModernMenuEntry.Action(FormatThemeLabel(_config.ThemeMode), "\uE793", delegate { CycleThemeMode(); }, false, false);
-            var entries = new List<ModernMenuEntry>
-            {
-                ModernMenuEntry.Action("Abrir InventoryOps", "\uE8A7", delegate { ShowMainWindow(); }, true, false),
-                ModernMenuEntry.Separator(),
-                ModernMenuEntry.Action("Estado del servicio...", "\uE9D2", delegate { ShowHealthDialog(); }, false, false),
-                ModernMenuEntry.Action("Base de datos y respaldos...", "\uE968", delegate { OpenDatabaseDialog(); }, false, false),
-                ModernMenuEntry.Action("Acceso remoto (Cloudflare)...", "\uE774", delegate { OpenRemoteAccessDialog(); }, false, false),
-                ModernMenuEntry.Action("Diagnóstico del sistema...", "\uE9D9", delegate { ShowDiagnosticsDialog(); }, false, false),
-                _themeMenuEntry,
-                ModernMenuEntry.Separator(),
-                ModernMenuEntry.Action("Abrir carpeta de datos", "\uE8B7", delegate { Process.Start("explorer.exe", _dataDir); }, false, false),
-                ModernMenuEntry.Action("Ver registros del servidor", "\uE8A5", delegate { OpenLogsFolder(); }, false, false),
-                ModernMenuEntry.Action("Abrir en navegador externo", "\uE774", delegate { OpenInExternalBrowser(); }, false, false),
-                ModernMenuEntry.Action("Reiniciar servicio", "\uE72C", delegate { StartServerAndConnect(); }, false, false),
-                ModernMenuEntry.Separator(),
-                ModernMenuEntry.Action("Detener InventoryOps y salir", "\uE7E8", delegate { ExitCleanly(); }, false, true)
-            };
-            _trayMenu = new ModernTrayMenu(entries);
+            LauncherUiPrefs.Load(_dataDir);
+            _themeMenuEntry = ModernMenuEntry.Action(LauncherUiPrefs.T("Idioma y tema...", "Language & Theme..."), "\uE775", delegate { OpenPreferencesDialog(); }, false, false);
+            _trayMenu = new ModernTrayMenu(BuildMenuEntries());
             ApplyTrayTheme();
 
             _tray = new NotifyIcon
             {
                 Icon = _brandIcon,
-                Text = "InventoryOps (Portable Node 24)",
+                Text = LauncherUiPrefs.T("InventoryOps (Portable Node 24)", "InventoryOps (Portable Node 24)"),
                 Visible = true
             };
             _tray.MouseUp += delegate(object sender, MouseEventArgs e)
@@ -867,6 +851,9 @@ namespace InventoryOps.Launcher
                     }
                     else
                     {
+                        LauncherUiPrefs.Load(_dataDir);
+                        _trayMenu.SetEntries(BuildMenuEntries());
+                        ApplyTrayTheme();
                         _trayMenu.ShowAt(Cursor.Position);
                     }
                 }
@@ -947,6 +934,44 @@ namespace InventoryOps.Launcher
             SaveConfig();
             ApplyTrayTheme();
             _mainWindow.ApplyTheme(_config.ThemeMode);
+        }
+
+        private List<ModernMenuEntry> BuildMenuEntries()
+        {
+            var prefsEntry = ModernMenuEntry.Action(LauncherUiPrefs.T("Idioma y tema...", "Language & Theme..."), "\uE775", delegate { OpenPreferencesDialog(); }, false, false);
+            return new List<ModernMenuEntry>
+            {
+                ModernMenuEntry.Action(LauncherUiPrefs.T("Abrir InventoryOps", "Open InventoryOps"), "\uE8A7", delegate { ShowMainWindow(); }, true, false),
+                ModernMenuEntry.Separator(),
+                ModernMenuEntry.Action(LauncherUiPrefs.T("Estado del servicio...", "Service Status..."), "\uE9D2", delegate { ShowHealthDialog(); }, false, false),
+                ModernMenuEntry.Action(LauncherUiPrefs.T("Base de datos y respaldos...", "Database & Backups..."), "\uE968", delegate { OpenDatabaseDialog(); }, false, false),
+                ModernMenuEntry.Action(LauncherUiPrefs.T("Acceso remoto (Cloudflare)...", "Remote Access (Cloudflare)..."), "\uE774", delegate { OpenRemoteAccessDialog(); }, false, false),
+                ModernMenuEntry.Action(LauncherUiPrefs.T("Diagnóstico del sistema...", "System Diagnostics..."), "\uE9D9", delegate { ShowDiagnosticsDialog(); }, false, false),
+                prefsEntry,
+                ModernMenuEntry.Separator(),
+                ModernMenuEntry.Action(LauncherUiPrefs.T("Abrir carpeta de datos", "Open Data Folder"), "\uE8B7", delegate { Process.Start("explorer.exe", _dataDir); }, false, false),
+                ModernMenuEntry.Action(LauncherUiPrefs.T("Ver registros del servidor", "View Server Logs"), "\uE8A5", delegate { OpenLogsFolder(); }, false, false),
+                ModernMenuEntry.Action(LauncherUiPrefs.T("Abrir en navegador externo", "Open in External Browser"), "\uE774", delegate { OpenInExternalBrowser(); }, false, false),
+                ModernMenuEntry.Action(LauncherUiPrefs.T("Reiniciar servicio", "Restart Service"), "\uE72C", delegate { StartServerAndConnect(); }, false, false),
+                ModernMenuEntry.Separator(),
+                ModernMenuEntry.Action(LauncherUiPrefs.T("Detener InventoryOps y salir", "Stop InventoryOps and Exit"), "\uE7E8", delegate { ExitCleanly(); }, false, true)
+            };
+        }
+
+        private void OpenPreferencesDialog()
+        {
+            LauncherUiPrefs.Load(_dataDir);
+            using (var dlg = new PreferencesDialog(LauncherUiPrefs.Language, _config.ThemeMode, _brandIcon))
+            {
+                if (dlg.ShowDialog() != DialogResult.OK) { return; }
+                LauncherUiPrefs.Language = dlg.SelectedLanguage;
+                _config.ThemeMode = dlg.SelectedTheme;
+                LauncherUiPrefs.Save(_dataDir);
+                SaveConfig();
+                _trayMenu.SetEntries(BuildMenuEntries());
+                ApplyTrayTheme();
+                _mainWindow.ApplyTheme(_config.ThemeMode);
+            }
         }
 
         private void ApplyTrayTheme()
@@ -1851,6 +1876,14 @@ namespace InventoryOps.Launcher
             return (DateTime.UtcNow - _lastDismissUtc).TotalMilliseconds < 180;
         }
 
+        public void SetEntries(List<ModernMenuEntry> entries)
+        {
+            _entries.Clear();
+            _entries.AddRange(entries);
+            RecalculateLayout();
+            Invalidate();
+        }
+
         public void ApplyThemeOverride(bool? dark)
         {
             _themeOverride = dark;
@@ -2003,6 +2036,120 @@ namespace InventoryOps.Launcher
             path.AddArc(r.Left, r.Bottom - d, d, d, 90, 90);
             path.CloseFigure();
             return path;
+        }
+    }
+
+    internal static class LauncherUiPrefs
+    {
+        public static string Language = "es";
+
+        public static string NormalizeLanguage(string value)
+        {
+            return string.Equals((value ?? "").Trim(), "en", StringComparison.OrdinalIgnoreCase) ? "en" : "es";
+        }
+
+        public static string T(string es, string en)
+        {
+            return string.Equals(Language, "en", StringComparison.OrdinalIgnoreCase) ? en : es;
+        }
+
+        public static void Load(string dataDir)
+        {
+            try
+            {
+                string path = Path.Combine(dataDir, "config", "ui-preferences.json");
+                if (!File.Exists(path)) { return; }
+                var ser = new JavaScriptSerializer();
+                var map = ser.Deserialize<Dictionary<string, object>>(File.ReadAllText(path, Encoding.UTF8));
+                if (map != null && map.ContainsKey("language"))
+                {
+                    Language = NormalizeLanguage(Convert.ToString(map["language"]));
+                }
+            }
+            catch { }
+        }
+
+        public static void Save(string dataDir)
+        {
+            try
+            {
+                string cfgDir = Path.Combine(dataDir, "config");
+                Directory.CreateDirectory(cfgDir);
+                string path = Path.Combine(cfgDir, "ui-preferences.json");
+                string tmp = path + ".tmp";
+                var ser = new JavaScriptSerializer();
+                var map = new Dictionary<string, string> { { "language", NormalizeLanguage(Language) } };
+                File.WriteAllText(tmp, ser.Serialize(map), Encoding.UTF8);
+                if (File.Exists(path)) { File.Delete(path); }
+                File.Move(tmp, path);
+            }
+            catch { }
+        }
+    }
+
+    internal sealed class PreferencesDialog : Form
+    {
+        private readonly ComboBox _langCombo = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Left = 140, Top = 18, Width = 200 };
+        private readonly ComboBox _themeCombo = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Left = 140, Top = 56, Width = 200 };
+        private readonly Label _langLabel = new Label { Left = 18, Top = 22, Width = 115 };
+        private readonly Label _themeLabel = new Label { Left = 18, Top = 60, Width = 115 };
+        private readonly Button _okBtn = new Button { Left = 148, Top = 104, Width = 92, Height = 30, DialogResult = DialogResult.OK };
+        private readonly Button _cancelBtn = new Button { Left = 248, Top = 104, Width = 92, Height = 30, DialogResult = DialogResult.Cancel };
+
+        public string SelectedLanguage { get { return _langCombo.SelectedIndex == 1 ? "en" : "es"; } }
+        public string SelectedTheme { get { return _themeCombo.SelectedIndex == 1 ? "light" : (_themeCombo.SelectedIndex == 2 ? "dark" : "auto"); } }
+
+        public PreferencesDialog(string lang, string theme, Icon icon)
+        {
+            if (icon != null) { Icon = icon; }
+            FormBorderStyle = FormBorderStyle.FixedDialog;
+            MaximizeBox = false;
+            MinimizeBox = false;
+            StartPosition = FormStartPosition.CenterScreen;
+            AutoScaleMode = AutoScaleMode.Dpi;
+            ClientSize = new Size(362, 152);
+
+            _langCombo.Items.AddRange(new object[] { "Español", "English" });
+            _langCombo.SelectedIndex = string.Equals(lang, "en", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
+
+            int themeIdx = string.Equals(theme, "light", StringComparison.OrdinalIgnoreCase) ? 1 : (string.Equals(theme, "dark", StringComparison.OrdinalIgnoreCase) ? 2 : 0);
+            RebuildThemeItems(_langCombo.SelectedIndex == 1, themeIdx);
+
+            Controls.Add(_langLabel);
+            Controls.Add(_langCombo);
+            Controls.Add(_themeLabel);
+            Controls.Add(_themeCombo);
+            Controls.Add(_okBtn);
+            Controls.Add(_cancelBtn);
+            AcceptButton = _okBtn;
+            CancelButton = _cancelBtn;
+
+            _langCombo.SelectedIndexChanged += delegate
+            {
+                bool isEn = _langCombo.SelectedIndex == 1;
+                int idx = Math.Max(0, _themeCombo.SelectedIndex);
+                RebuildThemeItems(isEn, idx);
+                ApplyLabels(isEn);
+            };
+            ApplyLabels(_langCombo.SelectedIndex == 1);
+        }
+
+        private void RebuildThemeItems(bool isEn, int selectedIndex)
+        {
+            _themeCombo.Items.Clear();
+            _themeCombo.Items.AddRange(isEn
+                ? new object[] { "System", "Light", "Dark" }
+                : new object[] { "Sistema", "Claro", "Oscuro" });
+            _themeCombo.SelectedIndex = Math.Max(0, Math.Min(2, selectedIndex));
+        }
+
+        private void ApplyLabels(bool isEn)
+        {
+            Text = isEn ? "InventoryOps — Language & Theme" : "InventoryOps — Idioma y tema";
+            _langLabel.Text = isEn ? "Language:" : "Idioma:";
+            _themeLabel.Text = isEn ? "Theme:" : "Tema:";
+            _okBtn.Text = isEn ? "Save" : "Guardar";
+            _cancelBtn.Text = isEn ? "Cancel" : "Cancelar";
         }
     }
 }

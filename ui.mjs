@@ -56,12 +56,19 @@ export const brandMark =
 
 export const themeControl = (compact = false) => `<div class="theme-control${compact ? ' compact' : ''}">
   <label class="theme-label">
+    <span class="visually-hidden" data-i18n="selector.language">Idioma</span>
+    <select data-lang-select aria-label="Idioma de la interfaz" data-i18n-aria-label="selector.language.aria">
+      <option value="es" data-i18n-ignore>Español</option>
+      <option value="en" data-i18n-ignore>English</option>
+    </select>
+  </label>
+  <label class="theme-label">
     <span class="theme-icon">${iconSvg('theme', 15)}</span>
-    <span class="visually-hidden">Tema visual</span>
-    <select data-theme-select aria-label="Tema visual">
-      <option value="auto">Tema: Sistema</option>
-      <option value="light">Tema: Claro</option>
-      <option value="dark">Tema: Oscuro</option>
+    <span class="visually-hidden" data-i18n="selector.theme.aria">Tema visual</span>
+    <select data-theme-select aria-label="Tema visual" data-i18n-aria-label="selector.theme.aria">
+      <option value="auto" data-i18n="theme.auto">Tema: Sistema</option>
+      <option value="light" data-i18n="theme.light">Tema: Claro</option>
+      <option value="dark" data-i18n="theme.dark">Tema: Oscuro</option>
     </select>
   </label>
 </div>`;
@@ -71,7 +78,9 @@ export function renderDocument(title, body, extraClass = '') {
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="color-scheme" content="light dark">
     <title>${e(title)} — InventoryOps</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg">
     <link rel="stylesheet" href="/style.css">
     <script src="/client.js" defer></script>
+    <script src="/i18n.js" defer></script>
     </head><body${extraClass ? ` class="${e(extraClass)}"` : ''}>${body}</body></html>`;
 }

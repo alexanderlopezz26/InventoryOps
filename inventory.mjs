@@ -220,10 +220,31 @@ function receipt(db, operation, input) {
   return line.id;
 }
 
+function batchCount(db, operation, input) {
+  const location = reference(db, 'locations', input.location);
+  const raw = (input.counts ?? []).filter(item => String(item.quantity ?? '').trim() !== '');
+  if (raw.length < 1 || raw.length > 100) throw new InputError('Captura entre 1 y 100 conteos físicos.');
+  const seen = new Set();
+  for (const item of raw) {
+    const product = reference(db, 'products', item.product, 'Producto');
+    if (seen.has(product)) throw new InputError('Incluye cada producto una sola vez en el conteo por lote.');
+    seen.add(product);
+    const expected = integer(item.version, 'Versión del saldo', 0, Number.MAX_SAFE_INTEGER);
+    const current = balance(db, product, location);
+    if (current.version !== expected) {
+      const sku = one(db, 'SELECT sku FROM products WHERE id=?', product)?.sku ?? `#${product}`;
+      throw new InputError(`El saldo de ${sku} cambió después de abrir el conteo. Recarga la hoja y vuelve a contar.`, 409);
+    }
+    const count = decimal(item.quantity, 'Conteo físico', 3, true);
+    post(db, operation, product, location, count - current.balance, count);
+  }
+  return location;
+}
+
 export function mutate(db, actor, action, input, time = now()) {
   const role = actor.role;
   const administrator = ['master','product','import','user','user-status','user-password'];
-  const operator = ['move','order','receive','close'];
+  const operator = ['move','batch-count','order','receive','close'];
   if (!(administrator.includes(action) && role === 'admin') &&
       !(operator.includes(action) && ['admin','operator'].includes(role))) {
     throw new InputError('Tu rol no permite esta operación.', 403);
@@ -241,10 +262,10 @@ export function mutate(db, actor, action, input, time = now()) {
       if (existing.actor !== actor.id || existing.fingerprint !== fingerprint) throw new InputError('El identificador ya pertenece a otra operación.', 409);
       return { id: existing.entity, repeated: true };
     }
-    const note = str(input.note, 'Motivo o referencia', 240, action !== 'move' && action !== 'receive' && action !== 'close');
+    const note = str(input.note, 'Motivo o referencia', 240, action !== 'move' && action !== 'batch-count' && action !== 'receive' && action !== 'close');
     // Reserve the operation identifier before inserting dependent ledger rows.
     const operation = one(db, 'SELECT COALESCE(MAX(id),0)+1 AS id FROM operations').id;
-    const recordedAction = action === 'move' ? str(input.kind, 'Tipo', 20) : action;
+    const recordedAction = action === 'move' ? str(input.kind, 'Tipo', 20) : action === 'batch-count' ? 'count' : action;
     let entity = null;
     switch (action) {
       case 'master': entity = saveMaster(db, input); break;
@@ -286,6 +307,7 @@ export function mutate(db, actor, action, input, time = now()) {
         break;
       }
       case 'move': entity = integer(input.product, 'Producto'); break;
+      case 'batch-count': entity = integer(input.location, 'Ubicación'); break;
       case 'receive':
         entity = integer(input.line, 'Renglón');
         if (one(db, "SELECT 1 FROM operations WHERE action='receive' AND entity=? AND note=? COLLATE NOCASE", entity, note)) {
@@ -296,6 +318,7 @@ export function mutate(db, actor, action, input, time = now()) {
     run(db, 'INSERT INTO operations(id,request,actor,action,at,note,entity,fingerprint) VALUES(?,?,?,?,?,?,?,?)',
       operation, request, actor.id, recordedAction, time, note, entity, fingerprint);
     if (action === 'move') move(db, operation, input);
+    if (action === 'batch-count') batchCount(db, operation, input);
     if (action === 'receive') receipt(db, operation, input);
     return { id: entity, repeated: false };
   });
