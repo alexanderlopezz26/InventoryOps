@@ -1,12 +1,12 @@
 import { createServer } from 'node:http';
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { all, one, run, open, transaction, mutate, credentials, checkPassword, key, digest, now, str, integer, InputError } from './inventory.mjs';
 import { analyze, csv, historyRows, historyScope, importHeader, importProducts, lookupProducts, stockCSV } from './reports.mjs';
 import { seedDemo } from './demo.mjs';
-import { login, page, remoteGate } from './views.mjs';
+import { errorPage, login, page, remoteGate } from './views.mjs';
 import { makeBackup, restore, verifyBackup } from './backup.mjs';
 
 const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
@@ -33,7 +33,7 @@ const remoteSessionTime = 4 * 60 * 60 * 1000;
 const bodyLimit = 600 * 1024;
 const browserHeaders = {
   'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin',
-  'Content-Security-Policy': "default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+  'Content-Security-Policy': "default-src 'none'; img-src 'self'; style-src 'self'; script-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
   'Cross-Origin-Resource-Policy': 'same-origin', 'X-Frame-Options': 'DENY'
 };
 
@@ -175,9 +175,39 @@ export function server(db, options = {}) {
   const startedAt = Date.now();
   const controlToken = typeof options.controlToken === 'string' ? options.controlToken : '';
   const onShutdown = typeof options.onShutdown === 'function' ? options.onShutdown : null;
+  const dataDir = typeof options.dataDir === 'string' && options.dataDir ? options.dataDir : (process.env.INVENTORYOPS_DATA_DIR || '');
+  const prefsPath = dataDir ? join(dataDir, 'config', 'ui-preferences.json') : '';
   const remote = { enabled: false, host: '', saltHex: '', hashHex: '' };
   const remoteSessions = new Map();
   const attempts = new Map();
+
+  const readUiPrefs = () => {
+    const out = { language: null, theme: null };
+    if (!prefsPath) return out;
+    try {
+      const parsed = JSON.parse(readFileSync(prefsPath, 'utf8'));
+      if (parsed?.language === 'es' || parsed?.language === 'en') out.language = parsed.language;
+      if (parsed?.theme === 'auto' || parsed?.theme === 'light' || parsed?.theme === 'dark') out.theme = parsed.theme;
+    } catch {}
+    return out;
+  };
+
+  const writeUiPrefs = patch => {
+    const current = readUiPrefs();
+    const next = {
+      language: (patch.language === 'es' || patch.language === 'en') ? patch.language : (current.language || 'es'),
+      theme: (patch.theme === 'auto' || patch.theme === 'light' || patch.theme === 'dark') ? patch.theme : (current.theme || 'auto')
+    };
+    if (prefsPath) {
+      try {
+        mkdirSync(dirname(prefsPath), { recursive: true });
+        const tmp = prefsPath + '.tmp';
+        writeFileSync(tmp, JSON.stringify(next), 'utf8');
+        renameSync(tmp, prefsPath);
+      } catch {}
+    }
+    return next;
+  };
 
   const attempt = request => {
     const address = request.socket.remoteAddress;
@@ -299,6 +329,20 @@ export function server(db, options = {}) {
       if (request.method === 'GET' && Object.hasOwn(resources, path)) {
         const [type, asset] = resources[path];
         return send(response, 200, asset, type);
+      }
+
+      if (path === '/__ui_preferences') {
+        if (request.method === 'GET') {
+          return send(response, 200, JSON.stringify(readUiPrefs()), 'application/json; charset=utf-8');
+        }
+        if (request.method === 'POST') {
+          if (request.headers.origin !== origin) throw new InputError('Origen del formulario inválido.', 403);
+          const raw = await readRawBody(request, 2048);
+          let body;
+          try { body = JSON.parse(raw); } catch { throw new InputError('JSON de configuración inválido.', 400); }
+          const saved = writeUiPrefs(body ?? {});
+          return send(response, 200, JSON.stringify(saved), 'application/json; charset=utf-8');
+        }
       }
 
       if (request.method === 'POST' && request.headers.origin !== origin) {
@@ -442,6 +486,9 @@ export function server(db, options = {}) {
           error: message, status, action, values: input, order: input.order ?? input.id
         }));
       }
+      if (String(request.headers.accept ?? '').includes('text/html')) {
+        return send(response, status, errorPage(status, message));
+      }
       return send(response, status, message, 'text/plain; charset=utf-8');
     }
   });
@@ -509,7 +556,7 @@ async function main() {
         process.exit(0);
       }, 3000).unref();
     };
-    const service = server(db, { controlToken, onShutdown: shutdown });
+    const service = server(db, { controlToken, onShutdown: shutdown, dataDir: process.env.INVENTORYOPS_DATA_DIR || dirname(dbFile) });
     service.on('error', error => {
       console.error(error.code === 'EADDRINUSE' ? 'El puerto está ocupado. Configura INVENTORY_PORT.' : 'No se pudo iniciar el servidor local.');
       db.close();

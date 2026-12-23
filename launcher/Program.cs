@@ -5,6 +5,7 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Drawing.Text;
+using System.Globalization;
 using System.IO;
 using System.Net;
 using System.Net.Sockets;
@@ -199,6 +200,7 @@ namespace InventoryOps.Launcher
             bool testMenu = false;
             string cliDataDir = "";
             string screenshotDir = "";
+            string cliLang = "";
 
             for (int i = 0; i < args.Length; i++)
             {
@@ -214,6 +216,10 @@ namespace InventoryOps.Launcher
                 {
                     screenshotDir = args[++i];
                 }
+                else if (string.Equals(args[i], "--lang", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+                {
+                    cliLang = args[++i];
+                }
                 else if (string.Equals(args[i], "--data-dir", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
                 {
                     cliDataDir = args[++i];
@@ -222,7 +228,7 @@ namespace InventoryOps.Launcher
 
             if (testMenu)
             {
-                return RunMenuStressTest(screenshotDir);
+                return RunMenuStressTest(screenshotDir, cliLang);
             }
 
             string portableRoot = Path.GetFullPath(AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\'));
@@ -281,7 +287,10 @@ namespace InventoryOps.Launcher
 
             if (!File.Exists(nodeExe) || !File.Exists(appEntry))
             {
-                errorOut = "El paquete portable de InventoryOps está incompleto.\n\nFalta runtime\\node.exe o app\\app.mjs. Extrae el archivo ZIP completo antes de iniciar.";
+                errorOut = LauncherUiPrefs.T(
+                    "El paquete portable de InventoryOps está incompleto.\n\nFalta runtime\\node.exe o app\\app.mjs. Extrae el archivo ZIP completo antes de iniciar.",
+                    "The InventoryOps portable package is incomplete.\n\nMissing runtime\\node.exe or app\\app.mjs. Extract the full ZIP archive before starting."
+                );
                 return false;
             }
 
@@ -303,7 +312,10 @@ namespace InventoryOps.Launcher
                     var match = Regex.Match(output, @"^v(\d+)\.(\d+)\.(\d+)");
                     if (!match.Success)
                     {
-                        errorOut = "No se pudo verificar la versión del runtime Node.js incluido (" + output + ").";
+                        errorOut = LauncherUiPrefs.T(
+                            "No se pudo verificar la versión del runtime Node.js incluido (" + output + ").",
+                            "Could not verify the bundled Node.js runtime version (" + output + ")."
+                        );
                         return false;
                     }
                     int maj = int.Parse(match.Groups[1].Value);
@@ -312,7 +324,10 @@ namespace InventoryOps.Launcher
                     bool ok = (maj == 24) && (min > 22 || (min == 22 && pat >= 3));
                     if (!ok)
                     {
-                        errorOut = "InventoryOps requiere Node.js >=24.22.3 <25 en runtime\\node.exe. Versión encontrada: " + output + ".";
+                        errorOut = LauncherUiPrefs.T(
+                            "InventoryOps requiere Node.js >=24.22.3 <25 en runtime\\node.exe. Versión encontrada: " + output + ".",
+                            "InventoryOps requires Node.js >=24.22.3 <25 in runtime\\node.exe. Found version: " + output + "."
+                        );
                         return false;
                     }
                     return true;
@@ -320,7 +335,10 @@ namespace InventoryOps.Launcher
             }
             catch (Exception ex)
             {
-                errorOut = "Error al comprobar el runtime Node.js 24 incluido: " + ex.Message;
+                errorOut = LauncherUiPrefs.T(
+                    "Error al comprobar el runtime Node.js 24 incluido: " + ex.Message,
+                    "Error checking bundled Node.js 24 runtime: " + ex.Message
+                );
                 return false;
             }
         }
@@ -344,28 +362,32 @@ namespace InventoryOps.Launcher
             return Path.Combine(portableRoot, "data");
         }
 
-        private static int RunMenuStressTest(string screenshotDir)
+        private static int RunMenuStressTest(string screenshotDir, string cliLang)
         {
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
+            if (!string.IsNullOrWhiteSpace(cliLang))
+            {
+                LauncherUiPrefs.Language = LauncherUiPrefs.NormalizeLanguage(cliLang);
+            }
 
             int invoked = 0;
             var entries = new List<ModernMenuEntry>
             {
-                ModernMenuEntry.Action("Abrir InventoryOps", "\uE8A7", delegate { invoked++; }, true, false),
+                ModernMenuEntry.Action(LauncherUiPrefs.T("Abrir InventoryOps", "Open InventoryOps"), "\uE8A7", delegate { invoked++; }, true, false),
                 ModernMenuEntry.Separator(),
-                ModernMenuEntry.Action("Estado del servicio...", "\uE9D2", delegate { invoked++; }, false, false),
-                ModernMenuEntry.Action("Base de datos y respaldos...", "\uE968", delegate { invoked++; }, false, false),
-                ModernMenuEntry.Action("Acceso remoto (Cloudflare)...", "\uE774", delegate { invoked++; }, false, false),
-                ModernMenuEntry.Action("Diagnóstico del sistema...", "\uE9D9", delegate { invoked++; }, false, false),
-                ModernMenuEntry.Action("Tema: Automático (Windows)", "\uE793", delegate { invoked++; }, false, false),
+                ModernMenuEntry.Action(LauncherUiPrefs.T("Estado del servicio...", "Service Status..."), "\uE9D2", delegate { invoked++; }, false, false),
+                ModernMenuEntry.Action(LauncherUiPrefs.T("Base de datos y respaldos...", "Database & Backups..."), "\uE968", delegate { invoked++; }, false, false),
+                ModernMenuEntry.Action(LauncherUiPrefs.T("Acceso remoto (Cloudflare)...", "Remote Access (Cloudflare)..."), "\uE774", delegate { invoked++; }, false, false),
+                ModernMenuEntry.Action(LauncherUiPrefs.T("Diagnóstico del sistema...", "System Diagnostics..."), "\uE9D9", delegate { invoked++; }, false, false),
+                ModernMenuEntry.Action(LauncherUiPrefs.T("Idioma y tema...", "Language & Theme..."), "\uE775", delegate { invoked++; }, false, false),
                 ModernMenuEntry.Separator(),
-                ModernMenuEntry.Action("Abrir carpeta de datos", "\uE8B7", delegate { invoked++; }, false, false),
-                ModernMenuEntry.Action("Ver registros del servidor", "\uE8A5", delegate { invoked++; }, false, false),
-                ModernMenuEntry.Action("Abrir en navegador externo", "\uE774", delegate { invoked++; }, false, false),
-                ModernMenuEntry.Action("Reiniciar servicio", "\uE72C", delegate { invoked++; }, false, false),
+                ModernMenuEntry.Action(LauncherUiPrefs.T("Abrir carpeta de datos", "Open Data Folder"), "\uE8B7", delegate { invoked++; }, false, false),
+                ModernMenuEntry.Action(LauncherUiPrefs.T("Ver registros del servidor", "View Server Logs"), "\uE8A5", delegate { invoked++; }, false, false),
+                ModernMenuEntry.Action(LauncherUiPrefs.T("Abrir en navegador externo", "Open in External Browser"), "\uE774", delegate { invoked++; }, false, false),
+                ModernMenuEntry.Action(LauncherUiPrefs.T("Reiniciar servicio", "Restart Service"), "\uE72C", delegate { invoked++; }, false, false),
                 ModernMenuEntry.Separator(),
-                ModernMenuEntry.Action("Detener InventoryOps y salir", "\uE7E8", delegate { invoked++; }, false, true)
+                ModernMenuEntry.Action(LauncherUiPrefs.T("Detener InventoryOps y salir", "Stop InventoryOps and Exit"), "\uE7E8", delegate { invoked++; }, false, true)
             };
 
             using (var menu = new ModernTrayMenu(entries))
@@ -380,6 +402,7 @@ namespace InventoryOps.Launcher
                     new Point(wa.Left + wa.Width / 2, wa.Bottom - 2)
                 };
 
+                string suffix = string.IsNullOrWhiteSpace(cliLang) ? "" : ("-" + LauncherUiPrefs.Language);
                 for (int cycle = 0; cycle < 40; cycle++)
                 {
                     bool dark = (cycle % 2 == 0);
@@ -397,7 +420,7 @@ namespace InventoryOps.Launcher
                     if (!string.IsNullOrEmpty(screenshotDir) && cycle < 2)
                     {
                         Directory.CreateDirectory(screenshotDir);
-                        string file = Path.Combine(screenshotDir, dark ? "tray-menu-dark.png" : "tray-menu-light.png");
+                        string file = Path.Combine(screenshotDir, (dark ? "tray-menu-dark" : "tray-menu-light") + suffix + ".png");
                         menu.SaveRenderToFile(file);
                     }
 
@@ -605,19 +628,22 @@ namespace InventoryOps.Launcher
             _overlay = new Panel { Dock = DockStyle.Fill };
             _statusLabel = new Label
             {
-                Text = "Iniciando InventoryOps...",
+                Text = LauncherUiPrefs.T("Iniciando InventoryOps...", "Starting InventoryOps..."),
                 Font = new Font("Segoe UI", 14.5f, FontStyle.Bold),
                 AutoSize = true
             };
             _detailLabel = new Label
             {
-                Text = "Verificando runtime Node.js 24, base de datos SQLite y servicio local.",
+                Text = LauncherUiPrefs.T(
+                    "Verificando runtime Node.js 24, base de datos SQLite y servicio local.",
+                    "Checking Node.js 24 runtime, SQLite database, and local service."
+                ),
                 Font = new Font("Segoe UI", 9.5f, FontStyle.Regular),
                 AutoSize = true
             };
             _retryBtn = new Button
             {
-                Text = "Reintentar conexión",
+                Text = LauncherUiPrefs.T("Reintentar conexión", "Retry connection"),
                 Width = 172,
                 Height = 38,
                 FlatStyle = FlatStyle.Flat,
@@ -630,7 +656,7 @@ namespace InventoryOps.Launcher
 
             _fallbackBrowserBtn = new Button
             {
-                Text = "Abrir en navegador externo",
+                Text = LauncherUiPrefs.T("Abrir en navegador externo", "Open in external browser"),
                 Width = 212,
                 Height = 38,
                 FlatStyle = FlatStyle.Flat,
@@ -664,6 +690,18 @@ namespace InventoryOps.Launcher
                     Hide();
                 }
             };
+        }
+
+        public void ApplyLanguage()
+        {
+            if (InvokeRequired)
+            {
+                BeginInvoke((Action)ApplyLanguage);
+                return;
+            }
+            _retryBtn.Text = LauncherUiPrefs.T("Reintentar conexión", "Retry connection");
+            _fallbackBrowserBtn.Text = LauncherUiPrefs.T("Abrir en navegador externo", "Open in external browser");
+            LayoutOverlay();
         }
 
         public void ApplyTheme(string themeMode)
@@ -759,8 +797,11 @@ namespace InventoryOps.Launcher
                         else
                         {
                             ShowStatus(
-                                "Conexión local interrumpida",
-                                "InventoryOps no pudo conectar con el servicio local. Haz clic en Reintentar o revisa el diagnóstico desde la bandeja.",
+                                LauncherUiPrefs.T("Conexión local interrumpida", "Local connection interrupted"),
+                                LauncherUiPrefs.T(
+                                    "InventoryOps no pudo conectar con el servicio local. Haz clic en Reintentar o revisa el diagnóstico desde la bandeja.",
+                                    "InventoryOps could not connect to the local service. Click Retry or open System Diagnostics from the tray menu."
+                                ),
                                 true
                             );
                         }
@@ -770,8 +811,11 @@ namespace InventoryOps.Launcher
                 catch (Exception ex)
                 {
                     ShowStatus(
-                        "Runtime WebView2 no disponible",
-                        "La ventana de escritorio integrada requiere Microsoft Edge WebView2 (" + ex.Message + "). Puedes abrir InventoryOps en tu navegador externo.",
+                        LauncherUiPrefs.T("Runtime WebView2 no disponible", "WebView2 Runtime unavailable"),
+                        LauncherUiPrefs.T(
+                            "La ventana de escritorio integrada requiere Microsoft Edge WebView2 (" + ex.Message + "). Puedes abrir InventoryOps en tu navegador externo.",
+                            "The embedded desktop window requires Microsoft Edge WebView2 (" + ex.Message + "). You can open InventoryOps in your external browser."
+                        ),
                         true
                     );
                     return;
@@ -826,11 +870,12 @@ namespace InventoryOps.Launcher
             _config = LoadConfig();
             _brandIcon = NativeTheme.CreateBrandIcon();
 
+            LauncherUiPrefs.Load(_dataDir);
+            if (!string.IsNullOrEmpty(LauncherUiPrefs.Theme)) { _config.ThemeMode = LauncherUiPrefs.Theme; }
             _mainWindow = new InventoryOpsWindow(Path.Combine(_dataDir, "webview2-profile"), _brandIcon, _config.ThemeMode);
             _mainWindow.OpenInBrowserRequested += delegate { OpenInExternalBrowser(); };
             _mainWindow.RetryRequested += delegate { StartServerAndConnect(); };
 
-            LauncherUiPrefs.Load(_dataDir);
             _themeMenuEntry = ModernMenuEntry.Action(LauncherUiPrefs.T("Idioma y tema...", "Language & Theme..."), "\uE775", delegate { OpenPreferencesDialog(); }, false, false);
             _trayMenu = new ModernTrayMenu(BuildMenuEntries());
             ApplyTrayTheme();
@@ -852,8 +897,11 @@ namespace InventoryOps.Launcher
                     else
                     {
                         LauncherUiPrefs.Load(_dataDir);
+                        if (!string.IsNullOrEmpty(LauncherUiPrefs.Theme)) { _config.ThemeMode = LauncherUiPrefs.Theme; }
                         _trayMenu.SetEntries(BuildMenuEntries());
                         ApplyTrayTheme();
+                        _mainWindow.ApplyTheme(_config.ThemeMode);
+                        _mainWindow.ApplyLanguage();
                         _trayMenu.ShowAt(Cursor.Position);
                     }
                 }
@@ -961,16 +1009,19 @@ namespace InventoryOps.Launcher
         private void OpenPreferencesDialog()
         {
             LauncherUiPrefs.Load(_dataDir);
+            if (!string.IsNullOrEmpty(LauncherUiPrefs.Theme)) { _config.ThemeMode = LauncherUiPrefs.Theme; }
             using (var dlg = new PreferencesDialog(LauncherUiPrefs.Language, _config.ThemeMode, _brandIcon))
             {
                 if (dlg.ShowDialog() != DialogResult.OK) { return; }
                 LauncherUiPrefs.Language = dlg.SelectedLanguage;
+                LauncherUiPrefs.Theme = dlg.SelectedTheme;
                 _config.ThemeMode = dlg.SelectedTheme;
                 LauncherUiPrefs.Save(_dataDir);
                 SaveConfig();
                 _trayMenu.SetEntries(BuildMenuEntries());
                 ApplyTrayTheme();
                 _mainWindow.ApplyTheme(_config.ThemeMode);
+                _mainWindow.ApplyLanguage();
             }
         }
 
@@ -1067,8 +1118,11 @@ namespace InventoryOps.Launcher
         private void StartServerAndConnect()
         {
             _mainWindow.ShowStatus(
-                "Iniciando InventoryOps...",
-                "Comprobando runtime Node.js " + _nodeVersion + ", integridad de SQLite y servicio local.",
+                LauncherUiPrefs.T("Iniciando InventoryOps...", "Starting InventoryOps..."),
+                LauncherUiPrefs.T(
+                    "Comprobando runtime Node.js " + _nodeVersion + ", integridad de SQLite y servicio local.",
+                    "Checking Node.js " + _nodeVersion + " runtime, SQLite integrity, and local service."
+                ),
                 false
             );
 
@@ -1091,6 +1145,7 @@ namespace InventoryOps.Launcher
                     RedirectStandardError = true
                 };
                 psi.EnvironmentVariables["INVENTORY_DB"] = ActiveDbPath;
+                psi.EnvironmentVariables["INVENTORYOPS_DATA_DIR"] = _dataDir;
                 psi.EnvironmentVariables["INVENTORY_PORT"] = _port.ToString();
                 psi.EnvironmentVariables["INVENTORY_CONTROL_TOKEN"] = _controlToken;
 
@@ -1131,8 +1186,11 @@ namespace InventoryOps.Launcher
                     if (!ready)
                     {
                         _mainWindow.ShowStatus(
-                            "El servicio de InventoryOps no pudo iniciarse",
-                            "Revisa los registros del servidor en la carpeta de datos o intenta reiniciar el servicio.",
+                            LauncherUiPrefs.T("El servicio de InventoryOps no pudo iniciarse", "The InventoryOps service could not start"),
+                            LauncherUiPrefs.T(
+                                "Revisa los registros del servidor en la carpeta de datos o intenta reiniciar el servicio.",
+                                "Check the server logs in the data folder or try restarting the service."
+                            ),
                             true
                         );
                         return;
@@ -1171,7 +1229,7 @@ namespace InventoryOps.Launcher
 
         private void ShowHealthDialog()
         {
-            string summary = "El servicio local no está en ejecución.";
+            string summary = LauncherUiPrefs.T("El servicio local no está en ejecución.", "The local service is not running.");
             if (_port > 0)
             {
                 try
@@ -1183,22 +1241,22 @@ namespace InventoryOps.Launcher
                     {
                         var doc = _json.Deserialize<Dictionary<string, object>>(reader.ReadToEnd());
                         var sb = new StringBuilder();
-                        sb.AppendLine("Estado general: " + doc["status"]);
-                        sb.AppendLine("Aplicación: InventoryOps v" + doc["version"]);
-                        sb.AppendLine("Runtime incluido: Node.js " + doc["node"] + " (Compatible Node 24: " + doc["nodeCompatible"] + ")");
-                        sb.AppendLine("Base de datos SQLite: " + (Convert.ToBoolean(doc["dbOk"]) ? "Operativa" : "Error") + " (esquema v" + doc["schemaVersion"] + ")");
-                        sb.AppendLine("Archivo SQLite: " + ActiveDbPath);
-                        sb.AppendLine("Dirección local: http://127.0.0.1:" + _port + "/");
-                        sb.AppendLine("Acceso remoto: " + (string.IsNullOrEmpty(_activeRemoteUrl) ? "Desactivado (solo loopback)" : "ACTIVO (" + _activeRemoteUrl + ")"));
+                        sb.AppendLine(LauncherUiPrefs.T("Estado general: ", "Overall status: ") + doc["status"]);
+                        sb.AppendLine(LauncherUiPrefs.T("Aplicación: ", "Application: ") + "InventoryOps v" + doc["version"]);
+                        sb.AppendLine(LauncherUiPrefs.T("Runtime incluido: ", "Bundled runtime: ") + "Node.js " + doc["node"] + LauncherUiPrefs.T(" (Compatible Node 24: ", " (Node 24 compatible: ") + doc["nodeCompatible"] + ")");
+                        sb.AppendLine(LauncherUiPrefs.T("Base de datos SQLite: ", "SQLite database: ") + (Convert.ToBoolean(doc["dbOk"]) ? LauncherUiPrefs.T("Operativa", "Operational") : LauncherUiPrefs.T("Error", "Error")) + LauncherUiPrefs.T(" (esquema v", " (schema v") + doc["schemaVersion"] + ")");
+                        sb.AppendLine(LauncherUiPrefs.T("Archivo SQLite: ", "SQLite file: ") + ActiveDbPath);
+                        sb.AppendLine(LauncherUiPrefs.T("Dirección local: ", "Local address: ") + "http://127.0.0.1:" + _port + "/");
+                        sb.AppendLine(LauncherUiPrefs.T("Acceso remoto: ", "Remote access: ") + (string.IsNullOrEmpty(_activeRemoteUrl) ? LauncherUiPrefs.T("Desactivado (solo loopback)", "Disabled (loopback only)") : LauncherUiPrefs.T("ACTIVO (", "ACTIVE (") + _activeRemoteUrl + ")"));
                         summary = sb.ToString();
                     }
                 }
                 catch
                 {
-                    summary = "No se pudo consultar el endpoint /healthz del servicio local.";
+                    summary = LauncherUiPrefs.T("No se pudo consultar el endpoint /healthz del servicio local.", "Could not query the local service /healthz endpoint.");
                 }
             }
-            MessageBox.Show(summary, "Estado de InventoryOps", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            MessageBox.Show(summary, LauncherUiPrefs.T("Estado de InventoryOps", "InventoryOps Status"), MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
 
         private void ShowDiagnosticsDialog()
@@ -1206,8 +1264,8 @@ namespace InventoryOps.Launcher
             int code;
             string output = RunNodeCli("diagnostics", out code);
             MessageBox.Show(
-                string.IsNullOrEmpty(output) ? "Diagnóstico no disponible." : output,
-                "Diagnóstico del sistema — InventoryOps",
+                string.IsNullOrEmpty(output) ? LauncherUiPrefs.T("Diagnóstico no disponible.", "Diagnostics unavailable.") : output,
+                LauncherUiPrefs.T("Diagnóstico del sistema — InventoryOps", "System Diagnostics — InventoryOps"),
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Information
             );
@@ -1259,7 +1317,10 @@ namespace InventoryOps.Launcher
             }
             if (string.IsNullOrEmpty(found))
             {
-                errorOut = "No se encontró cloudflared.exe. Coloca un binario firmado de cloudflared.exe en tools\\ o instálalo en el sistema.";
+                errorOut = LauncherUiPrefs.T(
+                    "No se encontró cloudflared.exe. Coloca un binario firmado de cloudflared.exe en tools\\ o instálalo en el sistema.",
+                    "cloudflared.exe was not found. Place a signed cloudflared.exe binary in tools\\ or install it on the system."
+                );
                 return "";
             }
 
@@ -1275,7 +1336,10 @@ namespace InventoryOps.Launcher
                         bool chainValid = chain.Build(cert);
                         if (!isCloudflare || !chainValid)
                         {
-                            errorOut = "Se rechazó cloudflared.exe porque su firma Authenticode de Cloudflare no pudo verificarse.";
+                            errorOut = LauncherUiPrefs.T(
+                                "Se rechazó cloudflared.exe porque su firma Authenticode de Cloudflare no pudo verificarse.",
+                                "cloudflared.exe was rejected because its Cloudflare Authenticode signature could not be verified."
+                            );
                             return "";
                         }
                     }
@@ -1283,7 +1347,10 @@ namespace InventoryOps.Launcher
             }
             catch
             {
-                errorOut = "Se rechazó cloudflared.exe porque no posee una firma Authenticode válida.";
+                errorOut = LauncherUiPrefs.T(
+                    "Se rechazó cloudflared.exe porque no posee una firma Authenticode válida.",
+                    "cloudflared.exe was rejected because it does not have a valid Authenticode signature."
+                );
                 return "";
             }
 
@@ -1298,7 +1365,10 @@ namespace InventoryOps.Launcher
 
             if (_port <= 0 || _serverProc == null || _serverProc.HasExited)
             {
-                errorOut = "El servicio local de InventoryOps debe estar activo antes de abrir un túnel remoto.";
+                errorOut = LauncherUiPrefs.T(
+                    "El servicio local de InventoryOps debe estar activo antes de abrir un túnel remoto.",
+                    "The local InventoryOps service must be running before starting a remote tunnel."
+                );
                 return false;
             }
 
@@ -1354,8 +1424,14 @@ namespace InventoryOps.Launcher
             {
                 StopTunnel();
                 errorOut = rateLimited429
-                    ? "Cloudflare Quick Tunnel limitó temporalmente esta IP (HTTP 429). Espera unos minutos o utiliza un túnel nombrado."
-                    : "No se pudo establecer el túnel Cloudflare Quick Tunnel. Comprueba la conexión a Internet e inténtalo de nuevo.";
+                    ? LauncherUiPrefs.T(
+                        "Cloudflare Quick Tunnel limitó temporalmente esta IP (HTTP 429). Espera unos minutos o utiliza un túnel nombrado.",
+                        "Cloudflare Quick Tunnel temporarily rate-limited this IP (HTTP 429). Wait a few minutes or use a named tunnel."
+                    )
+                    : LauncherUiPrefs.T(
+                        "No se pudo establecer el túnel Cloudflare Quick Tunnel. Comprueba la conexión a Internet e inténtalo de nuevo.",
+                        "Could not establish the Cloudflare Quick Tunnel. Check your internet connection and try again."
+                    );
                 return false;
             }
 
@@ -1363,14 +1439,20 @@ namespace InventoryOps.Launcher
             if (!PushRemoteConfigToServer(true, host, saltHex, hashHex))
             {
                 StopTunnel();
-                errorOut = "No se pudo registrar el hostname remoto en el servicio local de InventoryOps.";
+                errorOut = LauncherUiPrefs.T(
+                    "No se pudo registrar el hostname remoto en el servicio local de InventoryOps.",
+                    "Could not register the remote hostname in the local InventoryOps service."
+                );
                 return false;
             }
 
             if (!WaitForPublicTunnelReady(foundUrl, 30000))
             {
                 StopTunnel();
-                errorOut = "El túnel se inició, pero la URL HTTPS pública no respondió dentro de 30 segundos.";
+                errorOut = LauncherUiPrefs.T(
+                    "El túnel se inició, pero la URL HTTPS pública no respondió dentro de 30 segundos.",
+                    "The tunnel started, but the public HTTPS URL did not respond within 30 seconds."
+                );
                 return false;
             }
 
@@ -1395,7 +1477,7 @@ namespace InventoryOps.Launcher
             errorOut = "";
             if (string.IsNullOrEmpty(_activeRemoteUrl))
             {
-                errorOut = "No hay un túnel remoto activo.";
+                errorOut = LauncherUiPrefs.T("No hay un túnel remoto activo.", "No remote tunnel is currently active.");
                 return false;
             }
             string host = new Uri(_activeRemoteUrl).Host;
@@ -1404,7 +1486,7 @@ namespace InventoryOps.Launcher
             string hashHex = Program.Sha256Hex(saltHex + ":" + rawKey);
             if (!PushRemoteConfigToServer(true, host, saltHex, hashHex))
             {
-                errorOut = "No se pudo renovar la clave en el servidor local.";
+                errorOut = LauncherUiPrefs.T("No se pudo renovar la clave en el servidor local.", "Could not rotate the key on the local server.");
                 return false;
             }
             DpapiStore.SaveProtectedString(RemoteDpapiPath, _json.Serialize(new Dictionary<string, string>
@@ -1530,7 +1612,7 @@ namespace InventoryOps.Launcher
         public DatabaseProfilesForm(InventoryOpsAppContext ctx)
         {
             _ctx = ctx;
-            Text = "Base de datos SQLite y respaldos — InventoryOps";
+            Text = LauncherUiPrefs.T("Base de datos SQLite y respaldos — InventoryOps", "SQLite Database & Backups — InventoryOps");
             Width = 580;
             Height = 340;
             FormBorderStyle = FormBorderStyle.FixedDialog;
@@ -1545,27 +1627,30 @@ namespace InventoryOps.Launcher
 
             var intro = new Label
             {
-                Text = "InventoryOps almacena el libro inmutable y catálogo en SQLite local (WAL + integridad verificada). Tus datos se guardan fuera de la carpeta portable.",
+                Text = LauncherUiPrefs.T(
+                    "InventoryOps almacena el libro inmutable y catálogo en SQLite local (WAL + integridad verificada). Tus datos se guardan fuera de la carpeta portable.",
+                    "InventoryOps stores the immutable ledger and catalog in local SQLite (WAL + verified integrity). Your data is stored outside the portable folder."
+                ),
                 AutoSize = true,
                 MaximumSize = new Size(520, 0)
             };
             layout.Controls.Add(intro, 0, 0);
             layout.SetColumnSpan(intro, 2);
 
-            layout.Controls.Add(new Label { Text = "Base activa:", AutoSize = true, Anchor = AnchorStyles.Left }, 0, 1);
+            layout.Controls.Add(new Label { Text = LauncherUiPrefs.T("Base activa:", "Active database:"), AutoSize = true, Anchor = AnchorStyles.Left }, 0, 1);
             _dbPathBox.Text = _ctx.ActiveDbPath;
             layout.Controls.Add(_dbPathBox, 1, 1);
 
             var actions = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true };
-            var selectBtn = new Button { Text = "Cambiar archivo SQLite...", Width = 175, Height = 36 };
-            var backupBtn = new Button { Text = "Crear respaldo verificado", Width = 175, Height = 36 };
-            var verifyBtn = new Button { Text = "Verificar respaldo...", Width = 150, Height = 36 };
+            var selectBtn = new Button { Text = LauncherUiPrefs.T("Cambiar archivo SQLite...", "Change SQLite File..."), Width = 175, Height = 36 };
+            var backupBtn = new Button { Text = LauncherUiPrefs.T("Crear respaldo verificado", "Create Verified Backup"), Width = 175, Height = 36 };
+            var verifyBtn = new Button { Text = LauncherUiPrefs.T("Verificar respaldo...", "Verify Backup..."), Width = 150, Height = 36 };
 
             selectBtn.Click += delegate
             {
                 using (var dlg = new SaveFileDialog
                 {
-                    Title = "Seleccionar o crear base de datos SQLite de InventoryOps",
+                    Title = LauncherUiPrefs.T("Seleccionar o crear base de datos SQLite de InventoryOps", "Select or create InventoryOps SQLite database"),
                     Filter = "SQLite Database (*.sqlite)|*.sqlite",
                     OverwritePrompt = false,
                     InitialDirectory = _ctx.DataDir,
@@ -1576,7 +1661,7 @@ namespace InventoryOps.Launcher
                     {
                         _dbPathBox.Text = dlg.FileName;
                         _ctx.SwitchDatabasePath(dlg.FileName);
-                        _statusLabel.Text = "Base activa actualizada y servicio reiniciado.";
+                        _statusLabel.Text = LauncherUiPrefs.T("Base activa actualizada y servicio reiniciado.", "Active database updated and service restarted.");
                     }
                 }
             };
@@ -1588,14 +1673,14 @@ namespace InventoryOps.Launcher
                 string target = Path.Combine(backupsDir, "inventory-" + DateTime.UtcNow.ToString("yyyyMMdd-HHmmss") + ".sqlite");
                 int code;
                 string output = _ctx.RunNodeCli(string.Format("backup \"{0}\"", target), out code);
-                _statusLabel.Text = code == 0 ? "Respaldo creado y verificado: " + Path.GetFileName(target) : output;
+                _statusLabel.Text = code == 0 ? LauncherUiPrefs.T("Respaldo creado y verificado: ", "Backup created and verified: ") + Path.GetFileName(target) : output;
             };
 
             verifyBtn.Click += delegate
             {
                 using (var dlg = new OpenFileDialog
                 {
-                    Title = "Seleccionar respaldo SQLite para verificar",
+                    Title = LauncherUiPrefs.T("Seleccionar respaldo SQLite para verificar", "Select SQLite backup to verify"),
                     Filter = "SQLite Database (*.sqlite)|*.sqlite",
                     InitialDirectory = Path.Combine(_ctx.DataDir, "backups")
                 })
@@ -1604,7 +1689,7 @@ namespace InventoryOps.Launcher
                     {
                         int code;
                         string output = _ctx.RunNodeCli(string.Format("verify-backup \"{0}\"", dlg.FileName), out code);
-                        _statusLabel.Text = output;
+                        _statusLabel.Text = code == 0 ? LauncherUiPrefs.T("Respaldo verificado correctamente.", "Backup verified successfully.") : output;
                     }
                 }
             };
@@ -1616,7 +1701,7 @@ namespace InventoryOps.Launcher
             layout.SetColumnSpan(actions, 2);
 
             _statusLabel.MaximumSize = new Size(520, 0);
-            _statusLabel.Text = "Listo.";
+            _statusLabel.Text = LauncherUiPrefs.T("Listo.", "Ready.");
             layout.Controls.Add(_statusLabel, 0, 3);
             layout.SetColumnSpan(_statusLabel, 2);
 
@@ -1634,7 +1719,7 @@ namespace InventoryOps.Launcher
         public RemoteAccessForm(InventoryOpsAppContext ctx)
         {
             _ctx = ctx;
-            Text = "Acceso remoto (Cloudflare Quick Tunnel) — InventoryOps";
+            Text = LauncherUiPrefs.T("Acceso remoto (Cloudflare Quick Tunnel) — InventoryOps", "Remote Access (Cloudflare Quick Tunnel) — InventoryOps");
             Width = 590;
             Height = 365;
             FormBorderStyle = FormBorderStyle.FixedDialog;
@@ -1649,36 +1734,42 @@ namespace InventoryOps.Launcher
 
             var intro = new Label
             {
-                Text = "Expone únicamente el servicio HTTP local mediante un túnel HTTPS temporal de Cloudflare protegido con una clave criptográfica de 256 bits + autenticación normal de usuario.",
+                Text = LauncherUiPrefs.T(
+                    "Expone únicamente el servicio HTTP local mediante un túnel HTTPS temporal de Cloudflare protegido con una clave criptográfica de 256 bits + autenticación normal de usuario.",
+                    "Exposes only the local HTTP service over a temporary Cloudflare HTTPS tunnel protected by a 256-bit cryptographic key plus normal user sign-in."
+                ),
                 AutoSize = true,
                 MaximumSize = new Size(530, 0)
             };
             layout.Controls.Add(intro, 0, 0);
             layout.SetColumnSpan(intro, 2);
 
-            layout.Controls.Add(new Label { Text = "URL HTTPS pública:", AutoSize = true, Anchor = AnchorStyles.Left }, 0, 1);
+            layout.Controls.Add(new Label { Text = LauncherUiPrefs.T("URL HTTPS pública:", "Public HTTPS URL:"), AutoSize = true, Anchor = AnchorStyles.Left }, 0, 1);
             layout.Controls.Add(_urlBox, 1, 1);
-            layout.Controls.Add(new Label { Text = "Clave 256-bit:", AutoSize = true, Anchor = AnchorStyles.Left }, 0, 2);
+            layout.Controls.Add(new Label { Text = LauncherUiPrefs.T("Clave 256-bit:", "256-bit Key:"), AutoSize = true, Anchor = AnchorStyles.Left }, 0, 2);
             layout.Controls.Add(_keyBox, 1, 2);
 
             var actions = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true };
-            var startBtn = new Button { Text = "Iniciar Quick Tunnel", Width = 148, Height = 36 };
-            var copyUrlBtn = new Button { Text = "Copiar URL", Width = 92, Height = 36 };
-            var copyKeyBtn = new Button { Text = "Copiar clave", Width = 98, Height = 36 };
-            var rotateBtn = new Button { Text = "Renovar clave", Width = 108, Height = 36 };
-            var stopBtn = new Button { Text = "Detener y revocar", Width = 132, Height = 36 };
+            var startBtn = new Button { Text = LauncherUiPrefs.T("Iniciar Quick Tunnel", "Start Quick Tunnel"), Width = 148, Height = 36 };
+            var copyUrlBtn = new Button { Text = LauncherUiPrefs.T("Copiar URL", "Copy URL"), Width = 92, Height = 36 };
+            var copyKeyBtn = new Button { Text = LauncherUiPrefs.T("Copiar clave", "Copy Key"), Width = 98, Height = 36 };
+            var rotateBtn = new Button { Text = LauncherUiPrefs.T("Renovar clave", "Rotate Key"), Width = 108, Height = 36 };
+            var stopBtn = new Button { Text = LauncherUiPrefs.T("Detener y revocar", "Stop & Revoke"), Width = 132, Height = 36 };
 
             startBtn.Click += delegate
             {
                 startBtn.Enabled = false;
-                _statusLabel.Text = "Iniciando cloudflared (HTTP/2), verificando firma y comprobando disponibilidad HTTPS...";
+                _statusLabel.Text = LauncherUiPrefs.T(
+                    "Iniciando cloudflared (HTTP/2), verificando firma y comprobando disponibilidad HTTPS...",
+                    "Starting cloudflared (HTTP/2), verifying signature, and checking HTTPS availability..."
+                );
                 Application.DoEvents();
                 string url, key, err;
                 if (_ctx.StartQuickTunnel(out url, out key, out err))
                 {
                     _urlBox.Text = url;
                     _keyBox.Text = key;
-                    _statusLabel.Text = "Acceso remoto verificado y listo sobre HTTPS.";
+                    _statusLabel.Text = LauncherUiPrefs.T("Acceso remoto verificado y listo sobre HTTPS.", "Remote access verified and ready over HTTPS.");
                 }
                 else
                 {
@@ -1694,7 +1785,10 @@ namespace InventoryOps.Launcher
                 if (_ctx.RotateRemoteKey(out nextKey, out err))
                 {
                     _keyBox.Text = nextKey;
-                    _statusLabel.Text = "Clave de 256 bits renovada. Las sesiones remotas previas fueron revocadas.";
+                    _statusLabel.Text = LauncherUiPrefs.T(
+                        "Clave de 256 bits renovada. Las sesiones remotas previas fueron revocadas.",
+                        "256-bit key rotated. Previous remote sessions have been revoked."
+                    );
                 }
                 else
                 {
@@ -1706,7 +1800,7 @@ namespace InventoryOps.Launcher
                 _ctx.StopTunnel();
                 _urlBox.Text = "";
                 _keyBox.Text = "";
-                _statusLabel.Text = "Túnel detenido y acceso remoto revocado.";
+                _statusLabel.Text = LauncherUiPrefs.T("Túnel detenido y acceso remoto revocado.", "Tunnel stopped and remote access revoked.");
             };
 
             actions.Controls.Add(startBtn);
@@ -1721,8 +1815,8 @@ namespace InventoryOps.Launcher
             _urlBox.Text = _ctx.ActiveRemoteUrl;
             _keyBox.Text = _ctx.ActiveRemoteKey;
             _statusLabel.Text = string.IsNullOrEmpty(_ctx.ActiveRemoteUrl)
-                ? "Acceso remoto desactivado por defecto (solo 127.0.0.1)."
-                : "Acceso remoto activo.";
+                ? LauncherUiPrefs.T("Acceso remoto desactivado por defecto (solo 127.0.0.1).", "Remote access disabled by default (127.0.0.1 only).")
+                : LauncherUiPrefs.T("Acceso remoto activo.", "Remote access active.");
             layout.Controls.Add(_statusLabel, 0, 4);
             layout.SetColumnSpan(_statusLabel, 2);
 
@@ -1767,7 +1861,7 @@ namespace InventoryOps.Launcher
         private bool? _themeOverride;
         private DateTime _lastDismissUtc = DateTime.MinValue;
 
-        private const int MenuWidth = 294;
+        private const int MenuWidth = 336;
         private const int PaddingX = 8;
         private const int PaddingY = 8;
         private const int ItemHeight = 36;
@@ -2041,11 +2135,29 @@ namespace InventoryOps.Launcher
 
     internal static class LauncherUiPrefs
     {
-        public static string Language = "es";
+        public static string Language = DetectOsDefault();
+        public static string Theme = "auto";
+
+        public static string DetectOsDefault()
+        {
+            try
+            {
+                string iso = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
+                if (string.Equals(iso, "en", StringComparison.OrdinalIgnoreCase)) { return "en"; }
+            }
+            catch { }
+            return "es";
+        }
 
         public static string NormalizeLanguage(string value)
         {
             return string.Equals((value ?? "").Trim(), "en", StringComparison.OrdinalIgnoreCase) ? "en" : "es";
+        }
+
+        public static string NormalizeTheme(string value)
+        {
+            string v = (value ?? "").Trim().ToLowerInvariant();
+            return (v == "light" || v == "dark") ? v : "auto";
         }
 
         public static string T(string es, string en)
@@ -2061,9 +2173,16 @@ namespace InventoryOps.Launcher
                 if (!File.Exists(path)) { return; }
                 var ser = new JavaScriptSerializer();
                 var map = ser.Deserialize<Dictionary<string, object>>(File.ReadAllText(path, Encoding.UTF8));
-                if (map != null && map.ContainsKey("language"))
+                if (map != null)
                 {
-                    Language = NormalizeLanguage(Convert.ToString(map["language"]));
+                    if (map.ContainsKey("language"))
+                    {
+                        Language = NormalizeLanguage(Convert.ToString(map["language"]));
+                    }
+                    if (map.ContainsKey("theme"))
+                    {
+                        Theme = NormalizeTheme(Convert.ToString(map["theme"]));
+                    }
                 }
             }
             catch { }
@@ -2078,7 +2197,11 @@ namespace InventoryOps.Launcher
                 string path = Path.Combine(cfgDir, "ui-preferences.json");
                 string tmp = path + ".tmp";
                 var ser = new JavaScriptSerializer();
-                var map = new Dictionary<string, string> { { "language", NormalizeLanguage(Language) } };
+                var map = new Dictionary<string, string>
+                {
+                    { "language", NormalizeLanguage(Language) },
+                    { "theme", NormalizeTheme(Theme) }
+                };
                 File.WriteAllText(tmp, ser.Serialize(map), Encoding.UTF8);
                 if (File.Exists(path)) { File.Delete(path); }
                 File.Move(tmp, path);

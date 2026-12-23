@@ -24,6 +24,31 @@ const nav = [
   ['/configuracion', 'Configuración', 'settings'], ['/admin', 'Administración', 'lock']
 ];
 
+export function errorPage(status, message = '') {
+  const headings = {
+    400: 'Solicitud inválida',
+    401: 'Autenticación requerida',
+    403: 'Acceso denegado',
+    404: 'Página no encontrada',
+    405: 'Método no permitido',
+    409: 'Conflicto de operación',
+    429: 'Demasiados intentos',
+    500: 'Error interno del servidor',
+    503: 'Servicio temporalmente no disponible'
+  };
+  const title = headings[status] ?? 'Error';
+  return renderDocument(title, `<main class="access"><div class="access-copy">
+    <div class="access-top"><div class="brand">${brandMark}</div>${themeControl(true)}</div>
+    <div class="access-hero"><span class="eyebrow">HTTP ${e(status)}</span>
+    <h1>${e(title)}</h1>
+    <p>${e(message || 'No se pudo completar la solicitud.')}</p></div>
+    <div class="access-foot">${iconSvg('alert', 16)}<span>InventoryOps</span></div>
+    </div><section class="access-form"><h2>Recuperación</h2>
+    <p>Puedes volver al panel principal o intentar nuevamente la operación.</p>
+    <div class="inline">${link('/', 'Volver al inicio', 'primary')}</div>
+    </section></main>`, 'access-body');
+}
+
 export function remoteGate(error = '', remoteHost = '') {
   return renderDocument('Acceso remoto protegido', `<main class="access"><div class="access-copy">
     <div class="access-top"><div class="brand">${brandMark}</div>${themeControl(true)}</div>

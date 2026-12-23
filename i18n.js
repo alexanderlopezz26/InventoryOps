@@ -12,6 +12,12 @@
       'theme.auto': 'Tema: Sistema',
       'theme.light': 'Tema: Claro',
       'theme.dark': 'Tema: Oscuro',
+      'csv.max_size': 'Selecciona un CSV de hasta 175 KB.',
+      'csv.utf8': 'Guarda el archivo en CSV UTF-8 e inténtalo de nuevo.',
+      'scan.searching': 'Buscando…',
+      'scan.no_match': 'Sin coincidencias.',
+      'scan.error': 'No se pudo consultar el catálogo.',
+      'scan.balance': 'Saldo:',
     },
     en: {
       'selector.language': 'Language',
@@ -20,11 +26,19 @@
       'theme.auto': 'Theme: System',
       'theme.light': 'Theme: Light',
       'theme.dark': 'Theme: Dark',
+      'csv.max_size': 'Select a CSV up to 175 KB.',
+      'csv.utf8': 'Save the file as UTF-8 CSV and try again.',
+      'scan.searching': 'Searching…',
+      'scan.no_match': 'No matches found.',
+      'scan.error': 'Could not query the catalog.',
+      'scan.balance': 'Balance:',
     },
   };
 
   const PHRASE_MAP = {
-    // Navigation & layout
+    // Navigation & shell
+    'Saltar al contenido': 'Skip to content',
+    'Principal': 'Main',
     'Resumen': 'Overview',
     'Catálogo': 'Catalog',
     'Existencias': 'Stock',
@@ -41,8 +55,23 @@
     'Tema: Sistema': 'Theme: System',
     'Tema: Claro': 'Theme: Light',
     'Tema: Oscuro': 'Theme: Dark',
+    'Selecciona una sección del menú.': 'Select a section from the menu.',
+    'Operación guardada.': 'Operation saved.',
 
-    // Login, Setup & Remote Gate
+    // Page intros
+    'Supervisa existencias, abastecimiento y actividad reciente.': 'Monitor stock levels, replenishment, and recent activity.',
+    'Gestiona productos, unidades, proveedores y estructura de almacenes.': 'Manage products, units, suppliers, and warehouse structure.',
+    'Consulta el saldo registrado en cada ubicación.': 'Check the recorded balance at each location.',
+    'Registra operaciones y consulta su trazabilidad.': 'Record operations and review their full audit trail.',
+    'Consulta las entregas esperadas, recibidas y pendientes.': 'Track expected, received, and pending deliveries.',
+    'Compara el inventario físico con el saldo registrado.': 'Compare physical inventory against recorded balances.',
+    'Consulta la demanda observada y prioriza las compras.': 'Review observed demand and prioritize replenishment.',
+    'Ajusta demanda, plazo y capacidad antes de revisar una compra.': 'Adjust demand, lead time, and capacity before reviewing a purchase.',
+    'Valida catálogos y descarga reportes de operación.': 'Validate catalogs and download operational reports.',
+    'Consulta el estado de la base de datos SQLite, runtime Node 24 y conectividad.': 'Review SQLite database status, Node 24 runtime, and connectivity.',
+    'Administra accesos y revisa operaciones registradas.': 'Manage accounts and review recorded operations.',
+
+    // Login, Setup, Remote Gate & Error pages
     'Acceso remoto protegido': 'Protected Remote Access',
     'Túnel HTTPS protegido': 'Protected HTTPS Tunnel',
     'Verificación de acceso remoto.': 'Remote access verification.',
@@ -66,8 +95,23 @@
     'Cargar datos sintéticos': 'Load synthetic data',
     'Crear espacio': 'Create workspace',
     'Entrar': 'Sign in',
+    'Solicitud inválida': 'Invalid request',
+    'Autenticación requerida': 'Authentication required',
+    'Acceso denegado': 'Access denied',
+    'Página no encontrada': 'Page not found',
+    'Página no encontrada.': 'Page not found.',
+    'Acceso denegado.': 'Access denied.',
+    'Método no permitido': 'Method not allowed',
+    'Conflicto de operación': 'Operation conflict',
+    'Demasiados intentos': 'Too many attempts',
+    'Error interno del servidor': 'Internal server error',
+    'Servicio temporalmente no disponible': 'Service temporarily unavailable',
+    'No se pudo completar la solicitud.': 'The request could not be completed.',
+    'Recuperación': 'Recovery',
+    'Puedes volver al panel principal o intentar nuevamente la operación.': 'You can return to the main dashboard or retry the operation.',
+    'Volver al inicio': 'Back to home',
 
-    // Dashboard & tables
+    // Dashboard & common tables
     'Productos registrados': 'Registered products',
     'Existencias bajas': 'Low stock',
     'Órdenes pendientes': 'Pending orders',
@@ -117,38 +161,427 @@
     'Operador': 'Operator',
     'Consulta': 'Reader',
 
-    // Common forms & planning
+    // Common controls & forms
     'Sin seleccionar': 'Not selected',
     'Seleccionar': 'Select',
     'Guardar': 'Save',
     'Cancelar': 'Cancel',
     'Filtrar': 'Filter',
+    'Buscar': 'Search',
+    'Aplicar': 'Apply',
     'Todos': 'All',
+    'Todas': 'All',
+    'Anterior': 'Previous',
+    'Siguiente': 'Next',
+    'Agregar': 'Add',
+    'Guardar cambios': 'Save changes',
+    'Descargar CSV': 'Download CSV',
+    'Descargar CSV filtrado': 'Download filtered CSV',
+    'Limpiar filtros': 'Clear filters',
+    'Ver más recientes': 'View newer',
+    'Ver anteriores': 'View older',
+    'Restablecer': 'Reset',
+    'Acción': 'Action',
+    'Acciones': 'Actions',
+    'Omitir': 'Skip',
+
+    // Scan bar
+    'Escanear código de barras o SKU': 'Scan barcode or SKU',
+    'Escanea código o escribe SKU y pulsa Enter': 'Scan barcode or type SKU and press Enter',
+    'Buscando…': 'Searching…',
+    'Sin coincidencias.': 'No matches found.',
+    'No se pudo consultar el catálogo.': 'Could not query the catalog.',
+
+    // Catalog
+    'Productos': 'Products',
+    'Buscar SKU, nombre, categoría o código': 'Search SKU, name, category, or code',
+    'Categoría': 'Category',
+    'Unidad': 'Unit',
+    'Proveedor': 'Supplier',
+    'Proveedor preferido': 'Preferred supplier',
+    'Mínimo': 'Minimum',
+    'Código de barras': 'Barcode',
+    'Nuevo producto': 'New product',
+    'Editar producto': 'Edit product',
+    'Nombre': 'Name',
+    'Costo unitario': 'Unit cost',
+    'Mínimo manual': 'Manual minimum',
+    'Guardar producto': 'Save product',
+    'Categorías': 'Categories',
+    'Unidades de medida': 'Units of measure',
+    'Proveedores': 'Suppliers',
+    'Almacenes': 'Warehouses',
+    'Ubicaciones': 'Locations',
+    'Plazo': 'Lead time',
+    'Plazo en días': 'Lead time (days)',
+    'Almacén': 'Warehouse',
+
+    // Stock
+    'Saldo por ubicación': 'Balance by location',
+    'Buscar SKU, nombre o código de barras': 'Search SKU, name, or barcode',
+    'Trazabilidad': 'Traceability',
+    'Ver movimientos': 'View movements',
+    'Todavía no hay saldos para este filtro. Registra una entrada o recepción para crear existencias.': 'No balances match this filter yet. Record an inbound movement or receipt to create stock.',
+
+    // Movements
+    'Registrar movimiento': 'Record movement',
+    'Tipo de movimiento': 'Movement type',
+    'Destino de transferencia': 'Transfer destination',
+    'Cantidad': 'Quantity',
+    'Motivo o referencia': 'Reason or reference',
+    'Historial de movimientos': 'Movement history',
+    'Desde (UTC)': 'From (UTC)',
+    'Hasta (UTC)': 'To (UTC)',
+
+    // Counts
+    'Conteo por ubicación': 'Location cycle count',
+    'Conteo individual': 'Single-item count',
+    'Conteo cíclico por ubicación': 'Location cycle count',
+    'Filtrar SKU, nombre o código': 'Filter SKU, name, or code',
+    'Ocultar saldos en cero': 'Hide zero balances',
+    'Cargar hoja': 'Load count sheet',
+    'Registrado': 'Recorded',
+    'Cantidad contada': 'Counted quantity',
+    'Conciliar lote': 'Reconcile batch',
+    'No hay productos para este filtro en la ubicación seleccionada.': 'No products match this filter at the selected location.',
+    'Selecciona una ubicación para abrir su hoja de conteo cíclico.': 'Select a location to open its cycle count sheet.',
+    'Conciliar conteo físico': 'Reconcile physical count',
+    'Consultar saldo': 'Check balance',
+    'Conciliar inventario': 'Reconcile inventory',
+    'Conteos registrados': 'Recorded counts',
+    'Contado': 'Counted',
+    'Diferencia': 'Variance',
+    'Responsable / motivo': 'Owner / reason',
+    'Hoja abierta para': 'Count sheet opened for',
+
+    // Purchasing
+    'Órdenes de compra': 'Purchase orders',
+    'Orden': 'Order',
+    'Destino': 'Destination',
+    'Fecha esperada': 'Expected date',
+    'Estado': 'Status',
+    'Cerrada': 'Closed',
+    'Pendiente': 'Pending',
+    'Recibida': 'Received',
+    'Pendientes': 'Pending',
+    'Nueva orden': 'New order',
+    'Nueva orden de compra': 'New purchase order',
+    'Fecha esperada (opcional)': 'Expected date (optional)',
+    'Referencia (opcional)': 'Reference (optional)',
+    'Productos solicitados': 'Requested products',
+    'Cantidad solicitada': 'Requested quantity',
+    'Agregar renglón': 'Add line',
+    'Crear orden': 'Create order',
+    'Solicitado': 'Ordered',
+    'Recibido': 'Received',
+    'Registrar recepción': 'Record receipt',
+    'Renglón': 'Line',
+    'Cantidad recibida': 'Received quantity',
+    'Referencia de entrega': 'Delivery reference',
+    'Cerrar saldo pendiente': 'Close remaining balance',
+    'Motivo del cierre': 'Closure reason',
+    'Cerrar orden': 'Close order',
+    'Recepciones de la orden': 'Order receipts',
+
+    // Analytics
+    'Reabastecimiento y rotación': 'Replenishment & turnover',
+    'Buscar SKU, producto o proveedor': 'Search SKU, product, or supplier',
+    'Demanda registrada en salidas. Rotación y ABC de hasta 90 días cerrados. La compra sugerida descuenta recepciones esperadas dentro del plazo.': 'Demand recorded from outbound movements. Turnover and ABC cover up to 90 closed days. Suggested purchases subtract receipts expected within lead time.',
+    'Señales': 'Signals',
+    'Pendiente / vencido': 'Pending / overdue',
+    'Seguridad': 'Safety',
+    'Reorden': 'Reorder',
+    'Rotación': 'Turnover',
+    'Compra sugerida': 'Suggested purchase',
+    'Exceso': 'Excess',
+    'Sin rotación': 'No turnover',
+    'Rotación baja': 'Slow turnover',
+    'Historial corto': 'Short history',
+    'En rango': 'In range',
+    'Riesgo de desabasto': 'Stockout risk',
+    'Existencia baja': 'Low stock',
+    'Con compra sugerida': 'With suggested purchase',
+    'Reabastecimiento consolidado por proveedor': 'Consolidated replenishment by supplier',
+    'SKUs sugeridos': 'Suggested SKUs',
+    'En riesgo': 'At risk',
+    'Costo estimado': 'Estimated cost',
+    'Preparar orden consolidada': 'Prepare consolidated PO',
+    'Preparar orden': 'Prepare order',
+    'Proveedor y plazo': 'Supplier & lead time',
+    'Sin proveedor preferido': 'No preferred supplier',
+    'Demanda diaria observada': 'Observed daily demand',
+    'Saldo medio del periodo': 'Period average balance',
+    'Recepción dentro del plazo': 'Receipts within lead time',
+    'Nivel objetivo': 'Target level',
+    'Con menos de 28 días completos se utiliza el mínimo manual.': 'With fewer than 28 full days, the manual minimum is used.',
+    'Por debajo o al nivel de reorden, la sugerencia cubre la diferencia entre el objetivo y el saldo más recepciones a tiempo. El objetivo cubre el plazo de compra y 14 días adicionales.': 'At or below the reorder point, the suggestion covers the gap between target and current stock plus timely receipts. The target covers lead time plus 14 additional days.',
+    'Simular escenario': 'Simulate scenario',
+
+    // Planning & Joint Portfolio
     'Compra conjunta': 'Joint replenishment',
     'Presupuesto A': 'Budget A',
     'Presupuesto B': 'Budget B',
     'Demanda relativa (%)': 'Relative demand (%)',
     'En escritorio, usa Ctrl o ⌘ para marcar productos separados.': 'On desktop, hold Ctrl or ⌘ to select multiple products.',
-    'Escanear código de barras o SKU': 'Scan barcode or SKU',
-    'Escanea código o escribe SKU y pulsa Enter': 'Scan barcode or type SKU and press Enter',
-    'Conteo por ubicación': 'Location cycle count',
-    'Conteo individual': 'Single-item count',
-    'Conteo cíclico por ubicación': 'Location cycle count',
-    'Ocultar saldos en cero': 'Hide zero balances',
-    'Cargar hoja': 'Load count sheet',
-    'Conciliar lote': 'Reconcile batch',
-    'Reabastecimiento consolidado por proveedor': 'Consolidated replenishment by supplier',
-    'Preparar orden consolidada': 'Prepare consolidated PO',
-    'SKUs sugeridos': 'Suggested SKUs',
-    'En riesgo': 'At risk',
-    'Costo estimado': 'Estimated cost',
-    'Anterior': 'Previous',
-    'Siguiente': 'Next',
+    'Comparar presupuestos': 'Compare budgets',
+    'Usa la moneda del catálogo. Se comparan lotes completos al costo de referencia, con el plazo de cada producto y 14 días de cobertura tras la entrega. La simulación es de solo lectura.': 'Uses catalog currency. Full lots are compared at reference cost, using each product lead time and 14 days of post-delivery coverage. Simulation is read-only.',
+    'Escenario por producto': 'Single-product scenario',
+    'Escenario': 'Scenario',
+    'Presupuesto': 'Budget',
+    'Método': 'Method',
+    'SKU en riesgo incluidos': 'At-risk SKUs included',
+    'Propuestas incluidas': 'Proposals included',
+    'Costo': 'Cost',
+    'Disponible': 'Remaining',
+    'Por fecha de faltante': 'By shortage date',
+    'Selección exacta': 'Exact selection',
+    'Sin propuesta': 'No proposal',
+    'Sin costo de referencia': 'No reference cost',
+    'Incluido': 'Included',
+    'Fuera de la selección': 'Not selected',
+    'Lote propuesto': 'Proposed lot',
+    'Costo del lote': 'Lot cost',
+    'Plazo y llegada': 'Lead time & arrival',
+    'Proyección sin compra nueva': 'Projection without new purchase',
+    'A por fecha': 'A by date',
+    'A exacta': 'A exact',
+    'B por fecha': 'B by date',
+    'B exacta': 'B exact',
+    'Historial insuficiente': 'Insufficient history',
+    'Sin faltante proyectado': 'No projected shortage',
+    'Comparación de presupuestos': 'Budget comparison',
+    'La selección exacta maximiza los SKU con faltante antes de la llegada, luego el total de propuestas y finalmente elige el menor costo. Incluir un SKU en riesgo permite revisar su compra. Para atender un faltante anterior a la llegada hace falta una acción adicional.': 'Exact selection maximizes SKUs facing pre-arrival shortage, then total proposals, and finally lowest cost. Including an at-risk SKU flags its order for review; addressing a pre-arrival shortage requires additional action.',
+    'El método por fecha intenta primero los SKU en riesgo y toma cada lote que cabe en el presupuesto, por orden de faltante.': 'The by-date method prioritizes at-risk SKUs first and picks each lot that fits the budget in order of shortage date.',
+    'Supuestos del escenario': 'Scenario assumptions',
+    'Todas las ubicaciones': 'All locations',
+    'Plazo (días, opcional)': 'Lead time (days, optional)',
+    'Cobertura tras la entrega (días)': 'Post-delivery coverage (days)',
+    'Demora adicional de una nueva compra (días, opcional)': 'Additional delay on new order (days, optional)',
+    'Capacidad de este producto (opcional)': 'Capacity for this product (optional)',
+    'Sin límite': 'No limit',
+    'Comparar compras conjuntas': 'Compare joint replenishment',
+    'Selecciona un producto para ver su demanda, recepciones y propuesta.': 'Select a product to view its demand, receipts, and replenishment proposal.',
+    'Media móvil de 28 días': '28-day moving average',
+    'Revisar propuesta de compra': 'Review purchase proposal',
+    'Menos de 28 días completos desde el primer movimiento del ámbito. Se usa el mínimo manual y solo se muestran recepciones; falta una estimación de consumo.': 'Fewer than 28 full days since the first movement in scope. The manual minimum is used and only receipts are shown; consumption estimate is unavailable.',
+    'No hay salidas registradas en los últimos 28 días. Revisa faltantes y calidad del registro antes de interpretar el cero.': 'No outbound movements recorded in the last 28 days. Check stockouts and record quality before interpreting zero demand.',
+    'El faltante ocurriría antes de que llegue una compra nueva. Revisa adelantar una entrega o transferir existencias.': 'The shortage would occur before a new purchase arrives. Consider expediting a delivery or transferring stock.',
+    'La posición en plazo alcanza o queda por debajo del punto de reorden.': 'The in-horizon position is at or below the reorder point.',
+    'El calendario anticipa un faltante antes de la llegada, aunque la posición en plazo supere el punto de reorden.': 'The schedule forecasts a pre-arrival shortage even though the in-horizon position exceeds the reorder point.',
+    'La posición en plazo supera el punto de reorden y el escenario carece de un faltante estimado antes de la llegada.': 'The in-horizon position exceeds the reorder point and the scenario shows no estimated shortage before arrival.',
+    'Saldo actual': 'Current balance',
+    'Recepciones en plazo': 'Timely receipts',
+    'Punto de reorden': 'Reorder point',
+    'Stock de seguridad': 'Safety stock',
+    'Sin estimación': 'No estimate',
+    'Compra propuesta': 'Proposed purchase',
+    'Llegada estimada': 'Estimated arrival',
+    'Cómo se calcula la compra': 'How the purchase is calculated',
+    'El stock de seguridad estima un margen a partir de la variación de las salidas de los últimos 28 días, el ajuste de demanda y el plazo fijo. El punto de reorden combina el consumo durante el plazo y ese margen, con el mínimo manual como piso.': 'Safety stock estimates a buffer from outbound variation over the last 28 days, demand adjustment, and lead time. The reorder point combines lead-time demand and that buffer, floored by the manual minimum.',
+    'Plazo supuesto de 7 días.': 'Assumed 7-day lead time.',
+    'Saldo proyectado sin compra nueva': 'Projected balance without new purchase',
+    'Saldo diario proyectado. Los valores exactos se muestran en la tabla.': 'Projected daily balance. Exact values are shown in the table.',
+    'Llegada programada': 'Scheduled arrival',
+    'Saldo al cierre': 'Closing balance',
+    'Comparación histórica': 'Historical comparison',
+    'Método del escenario:': 'Scenario method:',
+    'Hay historial para estimar la media. Hacen falta al menos ocho orígenes completos para mostrar el error histórico.': 'History is sufficient to estimate the mean. At least eight full origins are required to display historical error.',
+    'Error absoluto medio': 'Mean absolute error',
+    'Sesgo medio': 'Mean bias',
+    'Sin evaluación': 'Not evaluated',
+    'Cada pronóstico histórico usa solo los días anteriores a su origen. Los errores se miden en demanda acumulada del horizonte antes del ajuste del escenario. Sesgo positivo indica sobreestimación. La validación retrospectiva orienta la elección del método.': 'Each historical forecast uses only days prior to its origin. Errors are measured on cumulative horizon demand before scenario scaling. Positive bias indicates overestimation. Backtesting guides method selection.',
+    'Sensibilidad a una demora': 'Delay sensitivity',
+    'Se conserva la tasa del escenario y el calendario de pedidos abiertos. Se compara el faltante antes de la llegada de una compra nueva. El cálculo usa salidas registradas, que pueden subestimar la demanda durante un desabasto.': 'Keeps the scenario demand rate and open-order schedule. Compares shortages before a new purchase arrives. Uses recorded outbound movements, which may underestimate demand during a stockout.',
+    'Llegada': 'Arrival',
+    'Primer faltante anterior': 'First prior shortage',
+    'Mayor déficit al cierre': 'Peak closing deficit',
+    'Con demora': 'Delayed',
+    'Nominal': 'Nominal',
+
+    // Import & Export
+    'Reportes CSV': 'CSV reports',
+    'Existencias por ubicación': 'Stock by location',
+    'Plantilla de productos': 'Product template',
+    'Importar productos': 'Import products',
+    'Carga un CSV UTF-8 separado por comas o pega su contenido. Registra primero las categorías, unidades y proveedores que aparecen en el archivo.': 'Upload a comma-separated UTF-8 CSV or paste its contents. Register the categories, units, and suppliers referenced in the file first.',
+    'Archivo CSV': 'CSV file',
+    'Contenido CSV': 'CSV content',
+    'Validar archivo': 'Validate file',
+    'Resultado de la validación': 'Validation result',
+    'Confirmar importación': 'Confirm import',
+
+    // Settings (/configuracion)
+    'Estado de la base de datos': 'Database status',
+    'Integridad verificada: esquema v1, claves foráneas, saldos acumulados, recepciones y transferencias están conciliados.': 'Integrity verified: schema v1, foreign keys, running balances, receipts, and transfers are reconciled.',
+    'Conectada y operativa': 'Connected and operational',
+    'Requiere atención': 'Requires attention',
+    'Node 24 compatible': 'Node 24 compatible',
+    'Fuera de rango Node 24': 'Outside Node 24 range',
+    'Activo vía Cloudflare HTTPS': 'Active via Cloudflare HTTPS',
+    'Desactivado (solo loopback)': 'Disabled (loopback only)',
+    'Motor y modo': 'Engine & mode',
+    'SQLite integrado (node:sqlite)': 'Embedded SQLite (node:sqlite)',
+    'Versión del esquema': 'Schema version',
+    'Productos y ubicaciones': 'Products & locations',
+    'Libro y operaciones': 'Ledger & operations',
+    'Cuentas registradas': 'Registered accounts',
+    'InventoryOps utiliza una base SQLite local con libro inmutable; no requiere servidor externo. Para cambiar de archivo SQLite o crear/verificar respaldos con huella SHA-256, usa el menú de bandeja de Windows:': 'InventoryOps uses a local SQLite database with an immutable ledger; no external server is required. To switch SQLite files or create/verify SHA-256 backups, use the Windows tray menu:',
+    'Base de datos y respaldos...': 'Database & Backups...',
+    'Verificar integridad': 'Verify integrity',
+    'Servicio, runtime y acceso': 'Service, runtime & access',
+    'Aplicación': 'Application',
+    'Runtime Node.js': 'Node.js runtime',
+    'Dirección local': 'Local address',
+    'Acceso remoto': 'Remote access',
+    'Tiempo en ejecución': 'Uptime',
+    'El acceso remoto por Cloudflare Quick Tunnel permanece desactivado por defecto y requiere clave criptográfica de 256 bits más inicio de sesión normal. Adminístralo desde el menú de bandeja de Windows:': 'Cloudflare Quick Tunnel remote access stays disabled by default and requires a 256-bit cryptographic key plus normal sign-in. Manage it from the Windows tray menu:',
+    'Acceso remoto (Cloudflare)...': 'Remote Access (Cloudflare)...',
+    'Ir a importar y exportar': 'Go to Import & Export',
+
+    // Admin
+    'Usuarios y permisos': 'Users & permissions',
+    'Rol': 'Role',
+    'Activo': 'Active',
+    'Inactivo': 'Inactive',
+    'Desactivar': 'Deactivate',
+    'Activar': 'Activate',
+    'Nueva contraseña': 'New password',
+    'Crear cuenta': 'Create account',
+    'Contraseña inicial': 'Initial password',
+    'Auditoría': 'Audit log',
+    'Operación': 'Operation',
+    'Responsable': 'Owner',
+    'Entidad': 'Entity',
+
+    // Backend validation & error messages
+    'La solicitud supera el tamaño permitido.': 'The request exceeds the maximum allowed size.',
+    'El formulario no usa un formato compatible.': 'The form uses an unsupported format.',
+    'Renglones incorrectos.': 'Invalid order lines.',
+    'El formulario contiene campos repetidos.': 'The form contains duplicate fields.',
+    'Renglones de conteo incorrectos.': 'Invalid count lines.',
+    'Ruta no encontrada.': 'Route not found.',
+    'Demasiados intentos. Espera un minuto.': 'Too many attempts. Please wait one minute.',
+    'Usa la dirección local indicada al iniciar la aplicación.': 'Use the local address shown when starting the application.',
+    'El acceso remoto requiere HTTPS a través del túnel configurado.': 'Remote access requires HTTPS through the configured tunnel.',
+    'La dirección de la solicitud no es válida.': 'The request address is invalid.',
+    'Método no permitido.': 'Method not allowed.',
+    'Token de control inválido.': 'Invalid control token.',
+    'JSON de configuración inválido.': 'Invalid configuration JSON.',
+    'Parámetros de acceso remoto inválidos.': 'Invalid remote access parameters.',
+    'Origen del formulario inválido.': 'Invalid form origin.',
+    'Clave de acceso remoto incorrecta.': 'Incorrect remote access key.',
+    'Se requiere clave de acceso remoto.': 'Remote access key is required.',
+    'Valida primero la clave de acceso remoto.': 'Verify the remote access key first.',
+    'Se requiere una sesión.': 'Authentication is required.',
+    'Solo un administrador puede abrir esta página.': 'Only an administrator can open this page.',
+    'El espacio ya fue configurado. Inicia sesión.': 'The workspace is already configured. Please sign in.',
+    'Usuario o contraseña incorrectos.': 'Invalid username or password.',
+    'La sesión del formulario venció. Recarga la página e inicia sesión si es necesario.': 'The form session expired. Reload the page and sign in if needed.',
+    'Solo un administrador puede importar productos.': 'Only an administrator can import products.',
+    'Carga un CSV de hasta 175 KB.': 'Upload a CSV up to 175 KB.',
+    'El archivo o su confirmación cambió. Vuelve a validarlo.': 'The file or its confirmation changed. Please validate it again.',
+    'El catálogo cambió.': 'The catalog changed.',
+    'El registro coincide con uno existente o no cumple una regla de integridad.': 'The record matches an existing entry or violates an integrity rule.',
+    'La base de datos está ocupada. Vuelve a intentar.': 'The database is busy. Please try again.',
+    'Ocurrió un error interno. Vuelve a intentar.': 'An internal error occurred. Please try again.',
+    'Usa una contraseña de 14 a 128 caracteres.': 'Use a password between 14 and 128 characters.',
+    'Versión de base de datos incompatible.': 'Incompatible database version.',
+    'El saldo supera el máximo admitido.': 'The balance exceeds the maximum allowed.',
+    'La unidad queda fija cuando el producto ya tiene operaciones.': 'The unit cannot be changed once the product has recorded operations.',
+    'Catálogo inválido.': 'Invalid catalog.',
+    'Ya existe un registro con ese nombre.': 'A record with that name already exists.',
+    'Crea una nueva ubicación y usa una transferencia para cambiar de almacén.': 'Create a new location and use a transfer to move stock between warehouses.',
+    'El saldo cambió después de abrir el conteo. Consulta el nuevo saldo y vuelve a contar.': 'The balance changed after opening the count. Check the new balance and recount.',
+    'Selecciona ubicaciones distintas.': 'Select different locations.',
+    'Tipo de movimiento inválido.': 'Invalid movement type.',
+    'La fecha esperada debe ser válida y no anterior a hoy (UTC).': 'The expected date must be valid and not before today (UTC).',
+    'Incluye entre 1 y 100 renglones.': 'Include between 1 and 100 lines.',
+    'Agrupa las cantidades del mismo producto en un renglón.': 'Combine quantities of the same product into a single line.',
+    'El renglón no pertenece a una orden abierta.': 'This line does not belong to an open order.',
+    'La recepción supera la cantidad pendiente.': 'Receipt quantity exceeds the pending amount.',
+    'Captura entre 1 y 100 conteos físicos.': 'Enter between 1 and 100 physical counts.',
+    'Incluye cada producto una sola vez en el conteo por lote.': 'Include each product only once in the batch count.',
+    'Tu rol no permite esta operación.': 'Your role does not permit this operation.',
+    'La cuenta ya no tiene permiso para esta operación.': 'This account no longer has permission for this operation.',
+    'El identificador ya pertenece a otra operación.': 'This request ID already belongs to another operation.',
+    'El catálogo cambió. Vuelve a validar el CSV antes de importarlo.': 'The catalog changed. Revalidate the CSV before importing.',
+    'El CSV debe incluir al menos un producto.': 'The CSV must include at least one product.',
+    'La orden ya está cerrada.': 'The order is already closed.',
+    'Rol inválido.': 'Invalid role.',
+    'Tu propia cuenta debe permanecer activa.': 'Your own account must remain active.',
+    'Ya se registró esa referencia de entrega en este renglón.': 'That delivery reference was already recorded for this line.',
+    'Hay una comilla abierta en el CSV.': 'There is an unclosed quote in the CSV.',
+    'Usa los encabezados exactos de la plantilla CSV.': 'Use the exact headers from the CSV template.',
+    'El CSV debe incluir entre 1 y 1,000 productos.': 'The CSV must include between 1 and 1,000 products.',
+    'Número de columnas incorrecto.': 'Incorrect number of columns.',
+    'Revisa SKU, nombre o código de barras.': 'Check SKU, name, or barcode.',
+    'Código de barras duplicado.': 'Duplicate barcode.',
+    'Categoría, unidad o proveedor sin registrar.': 'Unregistered category, unit, or supplier.',
+    'Selecciona un producto y una ubicación registrados.': 'Select a registered product and location.',
+    'Selecciona una ubicación registrada.': 'Select a registered location.',
+    'La base no pasó las verificaciones de esquema, integridad o conciliación.': 'The database failed schema, integrity, or reconciliation checks.',
+    'La huella del respaldo no coincide.': 'The backup checksum does not match.',
+    'Ya existen archivos auxiliares para el destino.': 'Auxiliary files already exist for the destination.',
   };
+
+  const PHRASE_PATTERNS = [
+    [/^Mostrando (\d+)–(\d+) de (\d+)$/, (_, a, b, c) => `Showing ${a}–${b} of ${c}`],
+    [/^Página (\d+) \/ (\d+)$/, (_, a, b) => `Page ${a} / ${b}`],
+    [/^Tabla de (.+)$/, (_, name) => `Table of ${name}`],
+    [/^Demanda diaria de (.+)\. Consulta los valores debajo\.$/, (_, sku) => `Daily demand for ${sku}. See values below.`],
+    [/^Cantidad contada de (.+)$/, (_, sku) => `Counted quantity for ${sku}`],
+    [/^de (.+) en (.+)$/, (_, sku, place) => `for ${sku} at ${place}`],
+    [/^(\d+) días$/, (_, n) => `${n} days`],
+    [/^(\d+) días \(supuesto\)$/, (_, n) => `${n} days (assumed)`],
+    [/^(\d+) días completos$/, (_, n) => `${n} full days`],
+    [/^(\d+) con salida \(28 d\)$/, (_, n) => `${n} with outbound (28 d)`],
+    [/^(\d+) orígenes evaluados$/, (_, n) => `${n} origins evaluated`],
+    [/^Horizonte (\d+) días$/, (_, n) => `Horizon ${n} days`],
+    [/^(\d+) días de historial disponible$/, (_, n) => `${n} days of history available`],
+    [/^(\d+) productos$/, (_, n) => `${n} products`],
+    [/^(\d+) ubicaciones$/, (_, n) => `${n} locations`],
+    [/^(\d+) asientos$/, (_, n) => `${n} ledger entries`],
+    [/^(\d+) órdenes de compra$/, (_, n) => `${n} purchase orders`],
+    [/^(\d+) válidos$/, (_, n) => `${n} valid`],
+    [/^(\d+) con errores$/, (_, n) => `${n} with errors`],
+    [/^Escenario — (.+)$/, (_, sku) => `Scenario — ${sku}`],
+    [/^Cálculo — (.+)$/, (_, sku) => `Calculation — ${sku}`],
+    [/^Entrega (\d{4}-\d{2}-\d{2})$/, (_, d) => `Due ${d}`],
+    [/^(.+) \(pendiente (.+)\)$/, (_, sku, qty) => `${sku} (pending ${qty})`],
+    [/^Primeros (\d+) días en UTC\. Las recepciones se aplican al inicio del día y las barras rojas representan faltantes acumulados\.$/, (_, n) => `First ${n} days in UTC. Receipts apply at the start of the day and red bars represent accumulated shortages.`],
+    [/^Ver calendario completo \((\d+) días\)$/, (_, n) => `View full schedule (${n} days)`],
+    [/^Faltante: (.+) \(antes de la llegada\)$/, (_, d) => `Shortage: ${d} (before arrival)`],
+    [/^Faltante: (.+)$/, (_, d) => `Shortage: ${d}`],
+    [/^Consumo diario: (.+)$/, (_, v) => `Daily usage: ${v}`],
+    [/^Saldo al llegar: (.+)$/, (_, v) => `Balance at arrival: ${v}`],
+    [/^Faltante proyectado el (.+) sin la compra propuesta\.$/, (_, d) => `Projected shortage on ${d} without the proposed purchase.`],
+    [/^Recepciones vencidas: (.+)\. Quedan fuera de la proyección hasta actualizar su fecha\.$/, (_, v) => `Overdue receipts: ${v}. Excluded from the projection until their date is updated.`],
+    [/^La capacidad reduce la propuesta de (.+) a (.+)\.$/, (_, a, b) => `Capacity reduces the proposal from ${a} to ${b}.`],
+    [/^La ocupación estimada al recibir excedería la capacidad el (.+)\.$/, (_, d) => `Estimated occupancy on receipt would exceed capacity on ${d}.`],
+    [/^La posición en plazo suma el saldo actual y las recepciones en plazo\. Posición (.+), objetivo (.+) y necesidad antes del límite de capacidad (.+)\.$/, (_, p, t, r) => `In-horizon position adds current stock and timely receipts. Position ${p}, target ${t}, and pre-capacity need ${r}.`],
+    [/^Media móvil de 28 días \((.+) por día\)$/, (_, v) => `28-day moving average (${v} per day)`],
+    [/^Croston-SBA \((.+) por día\)$/, (_, v) => `Croston-SBA (${v} per day)`],
+    [/^Diario ([A-Z0-9_]+) \/ Claves foráneas (ON|OFF)$/, (_, j, fk) => `Journal ${j} / Foreign keys ${fk}`],
+    [/^\((\d+) productos\)\. Captura solo las cantidades contadas; las filas vacías se omiten\.$/, (_, n) => `(${n} products). Enter only counted quantities; blank rows are skipped.`],
+    [/^Saldo registrado para (.+) en (.+):$/, (_, p, l) => `Recorded balance for ${p} at ${l}:`],
+    [/^\(2 a (\d+)\)$/, (_, n) => `(2 to ${n})`],
+    [/^Existencias insuficientes\. Disponible: (.+)\.$/, (_, qty) => `Insufficient stock. Available: ${qty}.`],
+    [/^El saldo de (.+) cambió después de abrir el conteo\. Recarga la hoja y vuelve a contar\.$/, (_, sku) => `The balance for ${sku} changed after opening the count. Reload the sheet and recount.`],
+    [/^Registro (\d+): (.+)$/, (_, idx, msg) => `Row ${idx}: ${translateText(msg, 'en')}`],
+    [/^(.+) debe contener (entre 1 y|hasta) (\d+) caracteres válidos\.$/, (_, label, mode, max) => `${PHRASE_MAP[label] || label} must contain ${mode === 'hasta' ? 'up to' : 'between 1 and'} ${max} valid characters.`],
+    [/^(.+) debe estar entre (.+) y (.+)\.$/, (_, label, min, max) => `${PHRASE_MAP[label] || label} must be between ${min} and ${max}.`],
+    [/^(.+) requiere hasta (\d+) decimales\.$/, (_, label, d) => `${PHRASE_MAP[label] || label} allows up to ${d} decimals.`],
+    [/^(.+) debe ser mayor que cero\.$/, (_, label) => `${PHRASE_MAP[label] || label} must be greater than zero.`],
+    [/^(.+) no existe\.$/, (_, label) => `${PHRASE_MAP[label] || label} does not exist.`],
+    [/^Selecciona de 2 a (\d+) productos distintos del catálogo\.$/, (_, n) => `Select 2 to ${n} distinct products from the catalog.`],
+    [/^Comillas inválidas en el registro (\d+)\.$/, (_, n) => `Invalid quotes in row ${n}.`],
+    [/^SKU duplicado \((.+)\)\.$/, (_, sku) => `Duplicate SKU (${sku}).`],
+  ];
 
   const originalText = new WeakMap();
   const originalAttrs = new WeakMap();
   const ATTRS = ['title', 'aria-label', 'placeholder'];
+  let originalTitle = typeof document !== 'undefined' && typeof document.title === 'string' ? document.title : '';
   let currentLang = 'es';
   let applying = false;
   let observer = null;
@@ -158,12 +591,27 @@
       const saved = localStorage.getItem(STORAGE_KEY);
       if (VALID_LANGS.has(saved)) return saved;
     } catch {}
+    try {
+      const m = String(document.cookie || '').match(/(?:^|;\s*)inventoryops_lang=(es|en)(?:;|$)/);
+      if (m && VALID_LANGS.has(m[1])) return m[1];
+    } catch {}
     return 'es';
   }
 
   function saveLang(lang) {
     try { localStorage.setItem(STORAGE_KEY, lang); } catch {}
     try { document.cookie = 'inventoryops_lang=' + encodeURIComponent(lang) + '; Path=/; Max-Age=31536000; SameSite=Lax'; } catch {}
+    try {
+      if (typeof fetch === 'function') {
+        fetch('/__ui_preferences', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ language: lang }),
+          keepalive: true
+        }).catch(() => {});
+      }
+    } catch {}
   }
 
   function t(key, fallback) {
@@ -177,11 +625,35 @@
     if (lang !== 'en' || !raw) return raw;
     const trimmed = raw.trim();
     if (!trimmed) return raw;
-    const out = PHRASE_MAP[trimmed];
+    let out = PHRASE_MAP[trimmed];
+    if (!out) {
+      for (const [pattern, replacer] of PHRASE_PATTERNS) {
+        const match = trimmed.match(pattern);
+        if (match) {
+          out = replacer(...match);
+          break;
+        }
+      }
+    }
     if (!out) return raw;
     const lead = raw.match(/^\s*/)[0];
     const trail = raw.match(/\s*$/)[0];
     return lead + out + trail;
+  }
+
+  function translateTitle(lang) {
+    if (typeof document === 'undefined' || typeof document.title !== 'string' || !originalTitle) return;
+    if (lang === 'es') {
+      document.title = originalTitle;
+      return;
+    }
+    const suffix = ' — InventoryOps';
+    if (originalTitle.endsWith(suffix)) {
+      const base = originalTitle.slice(0, -suffix.length);
+      document.title = translateText(base, lang) + suffix;
+    } else {
+      document.title = translateText(originalTitle, lang);
+    }
   }
 
   function translateAttrs(el, lang) {
@@ -239,6 +711,7 @@
     currentLang = normalized;
     document.documentElement.lang = normalized;
     document.documentElement.dataset.lang = normalized;
+    translateTitle(normalized);
     if (persist) saveLang(normalized);
     for (const select of document.querySelectorAll('[data-lang-select]')) {
       if (select.value !== normalized) select.value = normalized;
@@ -284,6 +757,8 @@
   globalThis.InventoryOpsI18n = {
     DICT,
     PHRASE_MAP,
+    PHRASE_PATTERNS,
+    translateText,
     getLanguage: () => currentLang,
     setLanguage: lang => applyLanguage(lang, true),
     t,
@@ -295,4 +770,18 @@
   }
   applyLanguage(currentLang, false);
   startObserver();
+
+  // Sync with desktop launcher ui-preferences.json on first load when no browser preference exists.
+  try {
+    if (!localStorage.getItem(STORAGE_KEY) && typeof fetch === 'function') {
+      fetch('/__ui_preferences', { credentials: 'same-origin' })
+        .then(res => res.ok ? res.json() : null)
+        .then(prefs => {
+          if (prefs?.language && VALID_LANGS.has(prefs.language) && prefs.language !== currentLang) {
+            applyLanguage(prefs.language, false);
+          }
+        })
+        .catch(() => {});
+    }
+  } catch {}
 })();

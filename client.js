@@ -1,6 +1,6 @@
 'use strict';
 
-// Theme management: auto (Windows/OS), light, or dark persisted in localStorage.
+// Theme management: auto (Windows/OS), light, or dark persisted in localStorage + local launcher config.
 (() => {
   const storageKey = 'inventoryops-theme';
   const valid = new Set(['auto', 'light', 'dark']);
@@ -11,10 +11,26 @@
   } catch {}
   document.documentElement.dataset.theme = current;
 
-  const applyTheme = mode => {
+  const syncThemeToServer = mode => {
+    try {
+      fetch('/__ui_preferences', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ theme: mode }),
+        keepalive: true
+      }).catch(() => {});
+    } catch {}
+  };
+
+  const applyTheme = (mode, persist = true) => {
     const next = valid.has(mode) ? mode : 'auto';
+    current = next;
     document.documentElement.dataset.theme = next;
-    try { localStorage.setItem(storageKey, next); } catch {}
+    if (persist) {
+      try { localStorage.setItem(storageKey, next); } catch {}
+      syncThemeToServer(next);
+    }
     for (const select of document.querySelectorAll('[data-theme-select]')) {
       if (select.value !== next) select.value = next;
     }
@@ -22,9 +38,26 @@
 
   for (const select of document.querySelectorAll('[data-theme-select]')) {
     select.value = current;
-    select.addEventListener('change', () => applyTheme(select.value));
+    select.addEventListener('change', () => applyTheme(select.value, true));
   }
+
+  // Reconcile with desktop launcher ui-preferences.json when localStorage is empty.
+  try {
+    if (!localStorage.getItem(storageKey)) {
+      fetch('/__ui_preferences', { credentials: 'same-origin' })
+        .then(res => res.ok ? res.json() : null)
+        .then(prefs => {
+          if (prefs?.theme && valid.has(prefs.theme)) applyTheme(prefs.theme, false);
+        })
+        .catch(() => {});
+    }
+  } catch {}
 })();
+
+const tr = (key, fallback) => {
+  const i18n = globalThis.InventoryOpsI18n;
+  return i18n && typeof i18n.t === 'function' ? i18n.t(key, fallback) : fallback;
+};
 
 for (const form of document.querySelectorAll('[data-movement]')) {
   const destination = form.elements.destination;
@@ -58,14 +91,14 @@ if (file) {
     const selected = file.files[0];
     if (!selected) return;
     if (selected.size > 175000) {
-      file.setCustomValidity('Selecciona un CSV de hasta 175 KB.');
+      file.setCustomValidity(tr('csv.max_size', 'Selecciona un CSV de hasta 175 KB.'));
       file.reportValidity();
       return;
     }
     try {
       content.value = new TextDecoder('utf-8', { fatal: true }).decode(await selected.arrayBuffer());
     } catch {
-      file.setCustomValidity('Guarda el archivo en CSV UTF-8 e inténtalo de nuevo.');
+      file.setCustomValidity(tr('csv.utf8', 'Guarda el archivo en CSV UTF-8 e inténtalo de nuevo.'));
       file.reportValidity();
     }
   });
@@ -83,7 +116,7 @@ for (const bar of document.querySelectorAll('[data-scan-bar]')) {
   const lookup = async () => {
     const q = input.value.trim();
     if (!q) return;
-    status.textContent = 'Buscando…';
+    status.textContent = tr('scan.searching', 'Buscando…');
     try {
       const params = new URLSearchParams({ q, limit: '5' });
       if (locationSelect?.value) params.set('location', locationSelect.value);
@@ -92,20 +125,20 @@ for (const bar of document.querySelectorAll('[data-scan-bar]')) {
       const payload = await res.json();
       const first = payload.data?.[0];
       if (!first) {
-        status.textContent = 'Sin coincidencias.';
+        status.textContent = tr('scan.no_match', 'Sin coincidencias.');
         return;
       }
       productSelect.value = String(first.id);
       const qty = first.balance / (payload.quantityScale || 1000);
       const extra = payload.data.length > 1 && !payload.exact ? ` (+${payload.data.length - 1})` : '';
-      status.textContent = `${first.sku} · ${first.name} · Saldo: ${qty} ${first.unit}${extra}`;
+      status.textContent = `${first.sku} · ${first.name} · ${tr('scan.balance', 'Saldo:')} ${qty} ${first.unit}${extra}`;
       if (form.elements.quantity) {
         form.elements.quantity.focus();
       } else {
         productSelect.focus();
       }
     } catch {
-      status.textContent = 'No se pudo consultar el catálogo.';
+      status.textContent = tr('scan.error', 'No se pudo consultar el catálogo.');
     }
   };
   btn?.addEventListener('click', lookup);
