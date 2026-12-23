@@ -6,3 +6,27 @@ node_modules/
 *.sqlite
 *.sqlite-*
 *.sqlite.sha256
+
+# Local agent instructions, plans, and development notes
+/AGENTS.md
+/CLAUDE.md
+/GEMINI.md
+/DESIGN.md
+/PORTFOLIO_GUIDE.md
+/PROJECT_PLAN.md
+/TASKS.md
+/CONTINUE_NEXT_SESSION.md
+/FINAL_PORTFOLIO_SPRINT.md
+/DEVELOPANYTHING_EVALUATION*.md
+/docs/REVIEW_HANDOFF.md
+/.agents/
+/.claude/
+/.codex/
+/.cursor/
+/.playwright-mcp/
+/.env
+/.env.*
+!/.env.example
+*.dpapi
+*.secret
+*.log

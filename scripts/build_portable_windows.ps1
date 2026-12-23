@@ -158,6 +158,12 @@ try {
         Copy-Item -LiteralPath $src -Destination (Join-Path $appRoot $file) -Force
     }
 
+    foreach ($forbidden in @("AGENTS.md", "DESIGN.md", "PORTFOLIO_GUIDE.md", "PROJECT_PLAN.md", "TASKS.md", ".github")) {
+        if (Test-Path -LiteralPath (Join-Path $appRoot $forbidden)) {
+            throw ("Forbidden internal development artifact found in portable payload: {0}" -f $forbidden)
+        }
+    }
+
     Get-VerifiedFile -Url $nodeUrl -Destination $nodePackage -ExpectedSha256 $nodeSha256 -LocalCachePath $NodeZipPath
     Expand-Archive -LiteralPath $nodePackage -DestinationPath $nodeStage -Force
     $nodeExtracted = Join-Path $nodeStage ("node-v{0}-win-x64" -f $nodeVersion)

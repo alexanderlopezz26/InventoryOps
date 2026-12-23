@@ -1,0 +1,24 @@
+# Changelog
+
+All notable changes to **InventoryOps** are documented in this file. Prebuilt Windows x64 portable archives are published under [GitHub Releases](https://github.com/alexanderlopezz26/InventoryOps/releases).
+
+## v1.6.1 — 2026-12-23
+
+### Added
+- MIT `LICENSE`, `SECURITY.md`, `.gitattributes`, and automated tag-triggered Windows x64 portable release workflow (`.github/workflows/release.yml`).
+- Explicit build-time guard in `scripts/build_portable_windows.ps1` preventing internal development documents or `.github` metadata from entering the portable payload.
+- Bilingual `README.md` (Spanish) and `README.en.md` (English) with Mermaid architecture diagram, verified `/api/v1/` endpoints, and UCI Online Retail empirical forecasting metrics.
+
+### Improved
+- Updated `actions/upload-artifact` to `v7` in CI and standardized `docs/PRODUCT_RESEARCH_AND_FEATURES.md` in neutral technical English.
+
+## v1.6.0 — 2026-12-23
+
+### Added / Improved
+- Full ES / EN internationalization across the web interface, reports, and native Windows tray launcher (`InventoryOps.exe`), with custom icon and dark/light theme support.
+
+## v1.5.0 — 2026-12-17
+
+### Added / Improved
+- Self-contained Windows x64 portable distribution (`InventoryOps-Portable-Windows-x64.zip`) bundling Node.js 24 LTS with built-in `node:sqlite`, zero npm dependencies, and native WebView2 tray launcher.
+- Real-world operations: fast barcode/SKU HID lookup (`/api/v1/lookup`), location-scoped cycle counting, consolidated multi-item purchase orders, and UCI Online Retail out-of-sample forecast evaluation (`MA28` vs `Croston-SBA`).

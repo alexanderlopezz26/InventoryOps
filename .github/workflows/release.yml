@@ -1,0 +1,63 @@
+name: Release Portable Windows
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release-windows-portable:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Build Windows portable ZIP
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $out = Join-Path $env:RUNNER_TEMP "inventoryops-release-output"
+          .\scripts\build_portable_windows.ps1 -OutputDirectory $out
+
+      - name: Publish or update GitHub Release with portable assets
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $tag = $env:GITHUB_REF_NAME
+          $out = Join-Path $env:RUNNER_TEMP "inventoryops-release-output"
+          $zip = Join-Path $out "InventoryOps-Portable-Windows-x64.zip"
+          $checksum = "$zip.sha256"
+          if (-not (Test-Path -LiteralPath $zip)) { throw "Portable ZIP was not generated." }
+          if (-not (Test-Path -LiteralPath $checksum)) { throw "SHA-256 checksum file is missing." }
+          $hash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          $sizeMb = [math]::Round((Get-Item -LiteralPath $zip).Length / 1MB, 1)
+
+          $notes = @"
+          ## InventoryOps $tag — Portable Windows x64 & Full ES/EN Internationalization
+
+          ### Español
+          - **Paquete portable Windows x64 (`InventoryOps-Portable-Windows-x64.zip`, $sizeMb MB)**: Node.js 24.24.0 embebido con `node:sqlite` (cero dependencias npm), lanzador nativo de bandeja (`InventoryOps.exe`) con WebView2 y respaldo/verificación SHA-256.
+          - **Internacionalización completa ES / EN**: interfaz web, reportes y menú nativo de bandeja localizados en español e inglés.
+          - **SHA-256 (`InventoryOps-Portable-Windows-x64.zip`)**: ``$hash``
+
+          ### English
+          - **Self-contained Windows x64 portable package (`InventoryOps-Portable-Windows-x64.zip`, $sizeMb MB)**: embedded Node.js 24.24.0 with built-in `node:sqlite` (zero npm dependencies), native WebView2 tray launcher (`InventoryOps.exe`), and SHA-256 verified backup/restore.
+          - **Full ES / EN internationalization**: web interface, reports, and native system-tray launcher localized in Spanish and English.
+          - **SHA-256 (`InventoryOps-Portable-Windows-x64.zip`)**: ``$hash``
+          "@
+
+          gh release view $tag *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag $zip $checksum --clobber
+            gh release edit $tag --notes $notes --latest
+          } else {
+            gh release create $tag $zip $checksum --title "InventoryOps $tag — Portable Windows x64 & Full ES/EN Internationalization" --notes $notes --latest
+          }
