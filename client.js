@@ -151,3 +151,13 @@ for (const bar of document.querySelectorAll('[data-scan-bar]')) {
 }
 
 document.querySelector('[role="alert"][tabindex="-1"]')?.focus();
+
+document.addEventListener('submit', event => {
+  const form = event.target;
+  if (!(form instanceof HTMLFormElement) || form.method.toLowerCase() !== 'post') return;
+  const submitBtn = form.querySelector('button[type="submit"], button:not([type])');
+  if (submitBtn && !submitBtn.disabled) {
+    submitBtn.setAttribute('aria-busy', 'true');
+    submitBtn.classList.add('is-loading');
+  }
+});

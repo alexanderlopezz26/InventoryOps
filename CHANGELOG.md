@@ -9,6 +9,7 @@ All notable changes to **InventoryOps** are documented in this file. Prebuilt Wi
 - Scoped rate-limit buckets by action (`remote_auth` vs `login`) and `CF-Connecting-IP` on verified remote tunnel requests with bounded pruning (max 1024 entries), plus bounded expiry eviction on `remoteSessions` (max 256 sessions).
 - Hardened `Dockerfile` with `.dockerignore`, non-root `USER node`, `INVENTORY_HOST=0.0.0.0`, `INVENTORYOPS_DEPLOYMENT_MODE=web`, and aligned `EXPOSE 4310`.
 - Standardized `INVENTORYOPS_HTTPS_ONLY=1` (`308` HTTP→HTTPS redirect, HSTS preload, mandatory `Secure` session cookies, `Permissions-Policy`, `Cross-Origin-Opener-Policy`), added `INVENTORYOPS_ALLOWED_HOSTS` / `RENDER_EXTERNAL_HOSTNAME`, `INVENTORY_HOST`, and `PORT` environment variable support.
+- Added dynamic `gzip` compression for HTML/JSON responses ≥ 2 KB, idempotent `bootstrapWebAdmin` (`INVENTORYOPS_ADMIN_USER`/`PASSWORD` + `INVENTORYOPS_DEMO_MODE=1`), form submit loading feedback & skeleton shimmer CSS, Node test coverage in CI, and optional `.github/workflows/deploy-web.yml`.
 
 ## v1.7.0 — 2026-12-26
 

@@ -55,9 +55,22 @@ export function checkNode24(version = process.versions.node) {
   return { ok, version: `${maj}.${min}.${pat}`, major: maj, minor: min, patch: pat };
 }
 
-function send(response, status, value, type = 'text/html; charset=utf-8', headers = {}) {
-  response.writeHead(status, { ...browserHeaders, 'Content-Type': type, ...headers });
-  response.end(value);
+function send(response, status, value, type = 'text/html; charset=utf-8', headers = {}, request = null) {
+  let body = value;
+  const outHeaders = { ...browserHeaders, 'Content-Type': type, ...headers };
+  if (
+    request &&
+    !outHeaders['Content-Encoding'] &&
+    typeof body === 'string' &&
+    Buffer.byteLength(body, 'utf8') >= 2048 &&
+    /\bgzip\b/i.test(String(request.headers['accept-encoding'] ?? ''))
+  ) {
+    body = gzipSync(Buffer.from(body, 'utf8'));
+    outHeaders['Content-Encoding'] = 'gzip';
+    outHeaders.Vary = outHeaders.Vary ? `${outHeaders.Vary}, Accept-Encoding` : 'Accept-Encoding';
+  }
+  response.writeHead(status, outHeaders);
+  response.end(body);
 }
 
 function redirect(response, url, cookieHeader) {
@@ -195,8 +208,8 @@ export function server(db, options = {}) {
     rawAllowedHosts.map(h => String(h ?? '').trim().toLowerCase()).filter(h => validRemoteHost(h))
   );
   const hstsHeaders = httpsOnly ? { 'Strict-Transport-Security': 'max-age=31536000; includeSubDomains; preload' } : {};
-  const sendResponse = (response, status, value, type = 'text/html; charset=utf-8', headers = {}) =>
-    send(response, status, value, type, { ...hstsHeaders, ...headers });
+  const sendResponse = (response, status, value, type = 'text/html; charset=utf-8', headers = {}, request = null) =>
+    send(response, status, value, type, { ...hstsHeaders, ...headers }, request);
   const redirectResponse = (response, url, cookieHeader) =>
     sendResponse(response, 303, '', 'text/plain; charset=utf-8', { Location: url, ...(cookieHeader ? { 'Set-Cookie': cookieHeader } : {}) });
   const prefsPath = dataDir ? join(dataDir, 'config', 'ui-preferences.json') : '';
@@ -437,11 +450,11 @@ export function server(db, options = {}) {
           if (path.startsWith('/api/')) throw new InputError('Se requiere una sesión.', 401);
           return sendResponse(response, 200, login(!one(db, 'SELECT 1 FROM users LIMIT 1')));
         }
-        if (path.startsWith('/api/')) return sendResponse(response, 200, api(db, path, url), 'application/json; charset=utf-8');
+        if (path.startsWith('/api/')) return sendResponse(response, 200, api(db, path, url), 'application/json; charset=utf-8', {}, request);
         if (path === '/admin' && user.role !== 'admin') throw new InputError('Solo un administrador puede abrir esta página.', 403);
         const exported = report(db, path, url);
-        if (exported) return sendResponse(response, 200, exported[1], 'text/csv; charset=utf-8', { 'Content-Disposition': `attachment; filename="${exported[0]}"` });
-        if (pages.has(path)) return sendResponse(response, 200, page(db, user, url, csrf, { systemStatus: path === '/configuracion' ? { ...healthPayload(), authority } : null }));
+        if (exported) return sendResponse(response, 200, exported[1], 'text/csv; charset=utf-8', { 'Content-Disposition': `attachment; filename="${exported[0]}"` }, request);
+        if (pages.has(path)) return sendResponse(response, 200, page(db, user, url, csrf, { systemStatus: path === '/configuracion' ? { ...healthPayload(), authority } : null }), 'text/html; charset=utf-8', {}, request);
         throw new InputError('Página no encontrada.', 404);
       }
       if (path === '/setup' || path === '/login') {
@@ -577,6 +590,22 @@ function runDiagnostics(dbFile) {
   }
 }
 
+export function bootstrapWebAdmin(db, env = process.env) {
+  if (one(db, 'SELECT 1 FROM users LIMIT 1')) return false;
+  const adminUser = String(env.INVENTORYOPS_ADMIN_USER ?? '').trim();
+  const adminPassword = String(env.INVENTORYOPS_ADMIN_PASSWORD ?? '');
+  if (!adminUser || !adminPassword) return false;
+  const passwordHash = credentials(adminPassword);
+  const seed = env.INVENTORYOPS_DEMO_MODE === '1';
+  transaction(db, () => {
+    if (one(db, 'SELECT 1 FROM users LIMIT 1')) return;
+    const id = run(db, "INSERT INTO users(name,password,role) VALUES(?,?,'admin')", adminUser, passwordHash).lastInsertRowid;
+    run(db, "INSERT INTO operations(request,actor,action,at,note,fingerprint) VALUES(?,?,'setup',?,'','')", key(), id, now());
+    if (seed) seedDemo(db, { id, role: 'admin' });
+  });
+  return true;
+}
+
 async function main() {
   const [command, ...args] = process.argv.slice(2);
   const usage = 'Uso: node app.mjs [diagnostics | backup <archivo> | verify-backup <respaldo> | restore <respaldo> <archivo-nuevo>]';
@@ -601,6 +630,7 @@ async function main() {
     const listenHost = (process.env.INVENTORY_HOST || '127.0.0.1').trim() || '127.0.0.1';
     const controlToken = process.env.INVENTORY_CONTROL_TOKEN || '';
     const db = open(dbFile);
+    bootstrapWebAdmin(db, process.env);
     let closed = false;
     const shutdown = () => {
       if (closed) return;

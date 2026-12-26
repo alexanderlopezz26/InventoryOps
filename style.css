@@ -470,3 +470,17 @@ legend { font-weight: 630; padding: 0 0.35rem; color: var(--ink-strong); }
   stroke-width: 1.5;
   opacity: 0.75;
 }
+
+/* Loading states, skeleton shimmer & compact mobile navigation */
+button.is-loading { opacity: 0.72; cursor: progress; }
+@keyframes inventoryops-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+.skeleton-row {
+  height: 1rem;
+  border-radius: 6px;
+  background: linear-gradient(90deg, rgba(128,128,128,0.12) 25%, rgba(128,128,128,0.22) 50%, rgba(128,128,128,0.12) 75%);
+  background-size: 200% 100%;
+  animation: inventoryops-shimmer 1.35s ease-in-out infinite;
+}

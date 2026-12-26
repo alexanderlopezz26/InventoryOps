@@ -7,7 +7,7 @@ import { request as httpRequest } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { open } from '../inventory.mjs';
-import { checkNode24, server } from '../app.mjs';
+import { bootstrapWebAdmin, checkNode24, server } from '../app.mjs';
 
 function sendRaw(port, { method = 'GET', path = '/', headers = {}, body = '' } = {}) {
   return new Promise((resolve, reject) => {
@@ -230,4 +230,42 @@ test('INVENTORYOPS_HTTPS_ONLY=1 redirects plain HTTP, sets HSTS and Secure cooki
   assert.equal(setup.headers['cross-origin-opener-policy'], 'same-origin');
   const setCookie = setup.headers['set-cookie']?.[0] ?? '';
   assert.match(setCookie, /HttpOnly; SameSite=Strict;.*Secure/);
+});
+
+test('bootstrapWebAdmin seeds admin idempotently and dynamic HTML responses support gzip', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'inventoryops-boot-'));
+  const db = open(join(dir, 'boot.sqlite'));
+  t.after(async () => {
+    db.close();
+    await rm(dir, { recursive: true, force: true });
+  });
+  const env = {
+    INVENTORYOPS_ADMIN_USER: 'CloudAdmin',
+    INVENTORYOPS_ADMIN_PASSWORD: 'CloudAdminPassword2026!',
+    INVENTORYOPS_DEMO_MODE: '1'
+  };
+  assert.equal(bootstrapWebAdmin(db, env), true);
+  assert.equal(bootstrapWebAdmin(db, env), false);
+
+  const service = server(db);
+  service.listen(0, '127.0.0.1');
+  await once(service, 'listening');
+  const port = service.address().port;
+  t.after(async () => {
+    await new Promise(resolve => service.close(resolve));
+  });
+  const base = `http://127.0.0.1:${port}`;
+  const loginRes = await fetch(`${base}/login`, {
+    method: 'POST', redirect: 'manual',
+    headers: { Origin: base, 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ name: 'CloudAdmin', password: 'CloudAdminPassword2026!' })
+  });
+  assert.equal(loginRes.status, 303);
+  const cookie = loginRes.headers.get('set-cookie').split(';')[0];
+  const gzRes = await sendRaw(port, {
+    path: '/existencias',
+    headers: { Host: `127.0.0.1:${port}`, Cookie: cookie, 'Accept-Encoding': 'gzip' }
+  });
+  assert.equal(gzRes.status, 200);
+  assert.equal(gzRes.headers['content-encoding'], 'gzip');
 });

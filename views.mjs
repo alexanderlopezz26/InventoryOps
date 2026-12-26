@@ -72,12 +72,12 @@ export function login(setup, error = '') {
     <h1>Tu inventario,<br>en orden.</h1>
     <p>Controla existencias, registra operaciones auditables y planifica compras desde un mismo lugar.</p></div>
     <div class="access-foot">${iconSvg('layers', 16)}<span>Libro inmutable en SQLite local</span></div>
-    </div><section class="access-form"><h2>${title}</h2>${setup ? '<p>Crea la primera cuenta de administrador. Puedes cargar un inventario sintético para practicar.</p>' : '<p>Accede con tu usuario asignado para consultar o registrar operaciones.</p>'}
+    </div><section class="access-form"><h2>${title}</h2>${setup ? '<p>Crea la primera cuenta de administrador. Opcionalmente puedes precargar un catálogo operativo de ejemplo.</p>' : '<p>Accede con tu usuario asignado para consultar o registrar operaciones.</p>'}
     ${error ? `<p role="alert" class="notice error" tabindex="-1">${e(error)}</p>` : ''}
     <form method="post" action="/${setup ? 'setup' : 'login'}" class="stack">
     ${field('Usuario', 'name', '', 'required maxlength="64" autocomplete="username" autofocus')}
     <label>Contraseña<input type="password" name="password" required maxlength="128" ${setup ? 'minlength="14" autocomplete="new-password"' : 'autocomplete="current-password"'}></label>
-    ${setup ? '<label class="checkbox"><input type="checkbox" name="demo" value="1"> Cargar datos sintéticos</label>' : ''}
+    ${setup ? '<label class="checkbox"><input type="checkbox" name="demo" value="1"> Precargar catálogo operativo de ejemplo</label>' : ''}
     ${button(setup ? 'Crear espacio' : 'Entrar')}</form></section></main>`, 'access-body');
 }
 
