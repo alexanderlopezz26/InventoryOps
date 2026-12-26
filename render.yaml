@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: inventoryops-web
+    runtime: docker
+    plan: free
+    healthCheckPath: /healthz
+    envVars:
+      - key: INVENTORY_HOST
+        value: "0.0.0.0"
+      - key: INVENTORYOPS_DEPLOYMENT_MODE
+        value: "web"
+      - key: INVENTORYOPS_HTTPS_ONLY
+        value: "1"
+      - key: INVENTORYOPS_DEMO_MODE
+        value: "1"
+      - key: INVENTORYOPS_ADMIN_USER
+        value: "demo_admin"
+      - key: INVENTORYOPS_ADMIN_PASSWORD
+        generateValue: true
+      - key: INVENTORY_DB
+        value: "/tmp/inventory.sqlite"
