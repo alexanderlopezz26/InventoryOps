@@ -11,6 +11,7 @@ All notable changes to **InventoryOps** are documented in this file. Prebuilt Wi
 - Standardized `INVENTORYOPS_HTTPS_ONLY=1` (`308` HTTP→HTTPS redirect, HSTS preload, mandatory `Secure` session cookies, `Permissions-Policy`, `Cross-Origin-Opener-Policy`), added `INVENTORYOPS_ALLOWED_HOSTS` / `RENDER_EXTERNAL_HOSTNAME`, `INVENTORY_HOST`, and `PORT` environment variable support.
 - Added dynamic `gzip` compression for HTML/JSON responses ≥ 2 KB, idempotent `bootstrapWebAdmin` (`INVENTORYOPS_ADMIN_USER`/`PASSWORD` + `INVENTORYOPS_DEMO_MODE=1`), form submit loading feedback & skeleton shimmer CSS, Node test coverage in CI, and optional `.github/workflows/deploy-web.yml`.
 - Added `/api/v1/sku-series?product=<id>` API endpoint and interactive per-SKU selector on the SVG demand chart in `/analisis` for reload-free SKU inspection.
+- Added opt-in 1-click Demo Operator sign-in (`INVENTORYOPS_DEMO_MODE=1`, `POST /demo-login` restricted to non-admin `operator` role), public sandbox notice, and collapsible 3-step quick-start guide on the login screen.
 
 ## v1.7.0 — 2026-12-26
 

@@ -218,6 +218,7 @@ export function server(db, options = {}) {
   const onShutdown = typeof options.onShutdown === 'function' ? options.onShutdown : null;
   const dataDir = typeof options.dataDir === 'string' && options.dataDir ? options.dataDir : (process.env.INVENTORYOPS_DATA_DIR || '');
   const httpsOnly = options.httpsOnly ?? (process.env.INVENTORYOPS_HTTPS_ONLY === '1');
+  const demoMode = options.demoMode ?? (process.env.INVENTORYOPS_DEMO_MODE === '1');
   const deploymentMode = (options.deploymentMode ?? process.env.INVENTORYOPS_DEPLOYMENT_MODE ?? 'local').trim().toLowerCase() === 'web' ? 'web' : 'local';
   const rawAllowedHosts = Array.isArray(options.allowedHosts)
     ? options.allowedHosts
@@ -466,7 +467,7 @@ export function server(db, options = {}) {
       if (request.method === 'GET') {
         if (!user) {
           if (path.startsWith('/api/')) throw new InputError('Se requiere una sesión.', 401);
-          return sendResponse(response, 200, login(!one(db, 'SELECT 1 FROM users LIMIT 1')));
+          return sendResponse(response, 200, login(!one(db, 'SELECT 1 FROM users LIMIT 1'), '', demoMode));
         }
         if (path.startsWith('/api/')) return sendResponse(response, 200, api(db, path, url), 'application/json; charset=utf-8', {}, request);
         if (path === '/admin' && user.role !== 'admin') throw new InputError('Solo un administrador puede abrir esta página.', 403);
@@ -474,6 +475,33 @@ export function server(db, options = {}) {
         if (exported) return sendResponse(response, 200, exported[1], 'text/csv; charset=utf-8', { 'Content-Disposition': `attachment; filename="${exported[0]}"` }, request);
         if (pages.has(path)) return sendResponse(response, 200, page(db, user, url, csrf, { systemStatus: path === '/configuracion' ? { ...healthPayload(), authority } : null }), 'text/html; charset=utf-8', {}, request);
         throw new InputError('Página no encontrada.', 404);
+      }
+      if (path === '/demo-login') {
+        if (!demoMode) throw new InputError('El acceso de demostración está desactivado.', 403);
+        const clearAttempts = attempt(request, 'login', isRemote);
+        const id = transaction(db, () => {
+          const existing = one(db, "SELECT id, active FROM users WHERE name='demo_operator'");
+          if (existing) {
+            if (!existing.active) throw new InputError('La cuenta de demostración está desactivada.', 403);
+            return existing.id;
+          }
+          const randomSecret = randomBytes(24).toString('hex');
+          const needsSeed = !one(db, 'SELECT 1 FROM products LIMIT 1');
+          const initialRole = needsSeed ? 'admin' : 'operator';
+          const demoId = run(db, 'INSERT INTO users(name,password,role) VALUES(\'demo_operator\',?,?)', credentials(randomSecret), initialRole).lastInsertRowid;
+          if (needsSeed) {
+            seedDemo(db, { id: demoId, role: 'admin' });
+            run(db, "UPDATE users SET role='operator' WHERE id=?", demoId);
+          }
+          return demoId;
+        });
+        clearAttempts();
+        const newToken = key();
+        transaction(db, () => {
+          run(db, 'DELETE FROM sessions WHERE expires<=? OR token=?', Date.now(), token ? digest(token) : '');
+          run(db, 'INSERT INTO sessions(token,user,expires) VALUES(?,?,?)', digest(newToken), id, Date.now() + sessionTime);
+        });
+        return redirectResponse(response, '/', cookie(newToken, sessionTime / 1000, isRemote || httpsOnly));
       }
       if (path === '/setup' || path === '/login') {
         const clearAttempts = attempt(request);
@@ -561,7 +589,7 @@ export function server(db, options = {}) {
       if (status === 500) console.error('Error interno de aplicación.', error.code ?? error.name);
       if (path?.startsWith('/api/')) return send(response, status, JSON.stringify({ error: message }), 'application/json; charset=utf-8');
       if (path === '/remote-auth') return send(response, status, remoteGate(message, remote.host));
-      if (path === '/login' || path === '/setup') return send(response, status, login(!one(db, 'SELECT 1 FROM users LIMIT 1'), message));
+      if (path === '/login' || path === '/setup' || path === '/demo-login') return send(response, status, login(!one(db, 'SELECT 1 FROM users LIMIT 1'), message, demoMode));
       if (user && action && Object.hasOwn(destination, action) && status !== 403 && status !== 500) {
         delete input.password;
         const back = action === 'move' && input.kind === 'count' ? '/conteos' : destination[action];

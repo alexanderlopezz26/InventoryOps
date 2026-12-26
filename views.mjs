@@ -64,8 +64,22 @@ export function remoteGate(error = '', remoteHost = '') {
     ${button('Validar clave remota')}</form></section></main>`, 'access-body');
 }
 
-export function login(setup, error = '') {
+export function login(setup, error = '', demoMode = false) {
   const title = setup ? 'Configura tu espacio' : 'Inicia sesión';
+  const demoBlock = demoMode ? `<div class="demo-box">
+    <form method="post" action="/demo-login" class="stack">
+      <button type="submit" class="secondary">Entrar como Operador Demo (1 clic)</button>
+    </form>
+    <p class="muted note">Sandbox público de demostración: los datos se reinician periódicamente. No ingreses información confidencial.</p>
+  </div>` : '';
+  const quickGuide = `<details class="quick-guide">
+    <summary>Guía rápida de uso (3 pasos)</summary>
+    <ol>
+      <li>Revisa alertas de existencias y métricas en Resumen o consulta el Catálogo precargado.</li>
+      <li>Registra entradas, salidas o conteos físicos con libro auditable inmutable.</li>
+      <li>Inspecciona la demanda diaria por SKU en Análisis y simula compras en Planificación.</li>
+    </ol>
+  </details>`;
   return renderDocument(title, `<main class="access"><div class="access-copy">
     <div class="access-top"><div class="brand">${brandMark}</div>${themeControl(true)}</div>
     <div class="access-hero"><span class="eyebrow">Operación de inventario</span>
@@ -78,7 +92,7 @@ export function login(setup, error = '') {
     ${field('Usuario', 'name', '', 'required maxlength="64" autocomplete="username" autofocus')}
     <label>Contraseña<input type="password" name="password" required maxlength="128" ${setup ? 'minlength="14" autocomplete="new-password"' : 'autocomplete="current-password"'}></label>
     ${setup ? '<label class="checkbox"><input type="checkbox" name="demo" value="1"> Precargar catálogo operativo de ejemplo</label>' : ''}
-    ${button(setup ? 'Crear espacio' : 'Entrar')}</form></section></main>`, 'access-body');
+    ${button(setup ? 'Crear espacio' : 'Entrar')}</form>${demoBlock}${quickGuide}</section></main>`, 'access-body');
 }
 
 function chart(rows) {

@@ -277,3 +277,52 @@ test('bootstrapWebAdmin seeds admin idempotently and dynamic HTML responses supp
   assert.equal(seriesJson.product, firstProduct.id);
   assert.ok(Array.isArray(seriesJson.daily));
 });
+
+test('opt-in demo-login creates non-admin operator session when enabled and rejects when disabled', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'inventoryops-demo-'));
+  const db = open(join(dir, 'demo.sqlite'));
+  const disabledSvc = server(db, { demoMode: false });
+  disabledSvc.listen(0, '127.0.0.1');
+  await once(disabledSvc, 'listening');
+  const disabledPort = disabledSvc.address().port;
+  const disabledBase = `http://127.0.0.1:${disabledPort}`;
+
+  const blocked = await fetch(`${disabledBase}/demo-login`, {
+    method: 'POST',
+    redirect: 'manual',
+    headers: { Origin: disabledBase, 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: ''
+  });
+  assert.equal(blocked.status, 403);
+  await new Promise(resolve => disabledSvc.close(resolve));
+
+  const enabledSvc = server(db, { demoMode: true });
+  enabledSvc.listen(0, '127.0.0.1');
+  await once(enabledSvc, 'listening');
+  const port = enabledSvc.address().port;
+  const base = `http://127.0.0.1:${port}`;
+  t.after(async () => {
+    await new Promise(resolve => enabledSvc.close(resolve));
+    db.close();
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  const loginPage = await (await fetch(`${base}/`)).text();
+  assert.match(loginPage, /Entrar como Operador Demo/);
+  assert.match(loginPage, /Guía rápida de uso/);
+
+  const demoRes = await fetch(`${base}/demo-login`, {
+    method: 'POST',
+    redirect: 'manual',
+    headers: { Origin: base, 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: ''
+  });
+  assert.equal(demoRes.status, 303);
+  assert.equal(demoRes.headers.get('location'), '/');
+  const cookie = demoRes.headers.get('set-cookie').split(';')[0];
+
+  const homeRes = await fetch(`${base}/`, { headers: { Cookie: cookie } });
+  assert.equal(homeRes.status, 200);
+  const adminRes = await fetch(`${base}/admin`, { headers: { Cookie: cookie } });
+  assert.equal(adminRes.status, 403);
+});
