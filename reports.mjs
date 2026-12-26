@@ -35,18 +35,52 @@ export function historyRows(db, scope, page) {
   return all(db, 'SELECT * FROM history'+where+' ORDER BY id DESC'+(page ? ' LIMIT 51' : ''), ...values);
 }
 
+const analyzeCache = new WeakMap();
+
+function dbFingerprint(db) {
+  const row = db.prepare(`SELECT
+    COALESCE((SELECT MAX(id) FROM operations),0) AS op_id,
+    COALESCE((SELECT COUNT(*) FROM products),0) AS prod_n,
+    COALESCE((SELECT SUM(received)+SUM(closed*1000000)+COUNT(*) FROM order_lines l JOIN orders o ON o.id=l.order_id),0) AS ord_sig`).get();
+  return `${row.op_id}:${row.prod_n}:${row.ord_sig}`;
+}
+
 export function analyze(db, location = 0, date = new Date(), productId = null) {
   // Only complete UTC days enter the demand estimate. Live stock and orders include today.
   const end = day(date);
+  const isBatch = Array.isArray(productId);
+  const cacheKey = `${location}|${end}|${isBatch ? productId.join(',') : (productId ?? 'all')}`;
+  const fp = dbFingerprint(db);
+  let dbMap = analyzeCache.get(db);
+  if (!dbMap) {
+    dbMap = new Map();
+    analyzeCache.set(db, dbMap);
+  }
+  const hit = dbMap.get(cacheKey);
+  if (hit && hit.fp === fp) return hit.result;
+
   const start = day(offset(date, -90));
   const dates = Array.from({ length: 90 }, (_, i) => day(offset(start, i)));
   const group = rows => {
     const result = Map.groupBy(rows, row => row.product);
     return product => result.get(product) ?? [];
   };
-  const ledgerProduct = productId === null ? '' : ' AND l.product=?';
-  const stockProduct = productId === null ? '' : ' AND product=?';
-  const productArgs = productId === null ? [] : [productId];
+  let ledgerProduct = '';
+  let stockProduct = '';
+  let prodWhere = '';
+  let productArgs = [];
+  if (isBatch) {
+    const ph = productId.map(() => '?').join(',');
+    ledgerProduct = ` AND l.product IN (${ph})`;
+    stockProduct = ` AND product IN (${ph})`;
+    prodWhere = ` WHERE p.id IN (${ph})`;
+    productArgs = productId;
+  } else if (productId !== null) {
+    ledgerProduct = ' AND l.product=?';
+    stockProduct = ' AND product=?';
+    prodWhere = ' WHERE p.id=?';
+    productArgs = [productId];
+  }
   const changes = group(all(db, `SELECT l.product,substr(o.at,1,10) AS date,
     SUM(l.delta) AS delta,SUM(CASE WHEN o.action='out' THEN -l.delta ELSE 0 END) AS demand
     FROM operations o JOIN ledger l ON l.operation=o.id WHERE o.at>=? AND o.at<? AND (?=0 OR l.location=?)${ledgerProduct}
@@ -59,7 +93,7 @@ export function analyze(db, location = 0, date = new Date(), productId = null) {
     FROM orders o JOIN order_lines l ON l.order_id=o.id WHERE o.closed=0 AND l.received<l.quantity AND (?=0 OR o.location=?)${ledgerProduct}
     GROUP BY l.product,o.due`, location, location, ...productArgs));
 
-  const products = productId === null ? all(db,productsQuery) : all(db,productsQuery+' WHERE p.id=?',productId);
+  const products = all(db, productsQuery + prodWhere, ...productArgs);
   const results = products.map(product => {
     const activity = new Map(changes(product.id).map(item => [item.date, item]));
     const first = product.created.slice(0, 10);
@@ -113,6 +147,8 @@ export function analyze(db, location = 0, date = new Date(), productId = null) {
     row.abc = row.usageValue === 0 ? '—' : cumulative / total < .8 ? 'A' : cumulative / total < .95 ? 'B' : 'C';
     cumulative += row.usageValue;
   }
+  if (dbMap.size > 64) dbMap.clear();
+  dbMap.set(cacheKey, { fp, result: results });
   return results;
 }
 

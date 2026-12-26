@@ -80,6 +80,7 @@ export function renderDocument(title, body, extraClass = '') {
     <title>${e(title)} — InventoryOps</title>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg">
     <link rel="stylesheet" href="/style.css">
+    <script src="/theme-init.js"></script>
     <script src="/client.js" defer></script>
     <script src="/i18n.js" defer></script>
     </head><body${extraClass ? ` class="${e(extraClass)}"` : ''}>${body}</body></html>`;

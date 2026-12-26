@@ -86,12 +86,26 @@ function chart(rows) {
   // A single SKU keeps the plotted quantities in one unit of measure.
   for (const point of rows[0]?.daily.slice(-28) ?? []) data.set(point.date, point.quantity);
   if (!data.size) return '<p class="empty">Registra salidas para ver la evolución diaria de un producto.</p>';
-  const max = Math.max(1, ...data.values());
   const points = [...data];
-  return `<div class="chart-caption"><strong>${e(rows[0].sku)}</strong><span class="caption-name">${e(rows[0].name)}</span><span class="badge neutral">${e(rows[0].unit)}</span></div>
-    <div class="chart" role="img" aria-label="Demanda diaria de ${e(rows[0].sku)}. Consulta los valores debajo.">
-    ${points.map(([day, value]) => `<span title="${day} — ${quantity(value)}"><meter min="0" max="${max}" value="${value}">${quantity(value)}</meter></span>`).join('')}
-    </div><div class="chart-axis"><span>${points[0][0]}</span><span>${points.at(-1)[0]}</span></div>
+  const max = Math.max(1, ...data.values());
+  const avg = points.reduce((sum, [, val]) => sum + val, 0) / points.length;
+  const width = 560, height = 160, padTop = 14, padBottom = 10;
+  const usableH = height - padTop - padBottom;
+  const barW = Math.max(6, (width / points.length) - 4);
+  const avgY = (height - padBottom - (avg / max) * usableH).toFixed(1);
+  const bars = points.map(([d, value], idx) => {
+    const h = Math.max(2, (value / max) * usableH);
+    const x = (idx * (width / points.length) + 2).toFixed(1);
+    const y = (height - padBottom - h).toFixed(1);
+    return `<rect class="chart-bar" x="${x}" y="${y}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" rx="3"><title>${e(d)} — ${quantity(value)} ${e(rows[0].unit)}</title></rect>`;
+  }).join('');
+  return `<div class="chart-caption"><strong>${e(rows[0].sku)}</strong><span class="caption-name">${e(rows[0].name)}</span><span class="badge neutral">${e(rows[0].unit)}</span><span class="muted note">Prom: ${quantity(Math.round(avg))}/día</span></div>
+    <div class="chart chart-svg-wrap" role="img" aria-label="Demanda diaria de ${e(rows[0].sku)}. Consulta los valores debajo.">
+      <svg class="demand-svg" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none">
+        <line class="chart-avg-line" x1="0" y1="${avgY}" x2="${width}" y2="${avgY}" stroke-dasharray="4 4"/>
+        ${bars}
+      </svg>
+    </div><div class="chart-axis"><span>${points[0][0]}</span><span>Máx: ${quantity(max)}</span><span>${points.at(-1)[0]}</span></div>
     <details><summary>Ver valores diarios</summary>${table(['Fecha', 'Salidas'], points.map(([day, value]) => [day, quantity(value)]))}</details>`;
 }
 
