@@ -4,12 +4,16 @@
 (() => {
   const storageKey = 'inventoryops-theme';
   const valid = new Set(['auto', 'light', 'dark']);
+  const indexMap = { auto: 0, light: 1, dark: 2 };
+  const media = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+  const reducedMotion = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
   let current = 'auto';
   try {
     const saved = localStorage.getItem(storageKey);
     if (valid.has(saved)) current = saved;
   } catch {}
-  document.documentElement.dataset.theme = current;
+
+  const effectiveMode = mode => (mode === 'light' || mode === 'dark') ? mode : (media?.matches ? 'dark' : 'light');
 
   const syncThemeToServer = mode => {
     try {
@@ -23,23 +27,81 @@
     } catch {}
   };
 
-  const applyTheme = (mode, persist = true) => {
-    const next = valid.has(mode) ? mode : 'auto';
+  const applyDom = next => {
     current = next;
     document.documentElement.dataset.theme = next;
+    const meta = document.querySelector('meta[name="color-scheme"]');
+    if (meta) meta.setAttribute('content', next === 'auto' ? 'light dark' : next);
+    for (const select of document.querySelectorAll('[data-theme-select]')) {
+      if (select.value !== next) select.value = next;
+    }
+    for (const group of document.querySelectorAll('.theme-segmented')) {
+      group.dataset.activeIndex = String(indexMap[next] ?? 0);
+    }
+    for (const btn of document.querySelectorAll('button[data-theme-option]')) {
+      btn.setAttribute('aria-pressed', btn.dataset.themeOption === next ? 'true' : 'false');
+    }
+  };
+
+  const applyTheme = (mode, persist = true, originEvent = null, originEl = null) => {
+    const next = valid.has(mode) ? mode : 'auto';
+    const prevEff = effectiveMode(current);
+    const nextEff = effectiveMode(next);
+    const canTransition =
+      prevEff !== nextEff &&
+      (originEvent || originEl) &&
+      typeof document.startViewTransition === 'function' &&
+      !(reducedMotion && reducedMotion.matches);
+
+    if (canTransition) {
+      let x = window.innerWidth / 2;
+      let y = 36;
+      if (originEvent && typeof originEvent.clientX === 'number' && originEvent.detail > 0) {
+        x = originEvent.clientX;
+        y = originEvent.clientY;
+      } else if (originEl && typeof originEl.getBoundingClientRect === 'function') {
+        const rect = originEl.getBoundingClientRect();
+        x = rect.left + rect.width / 2;
+        y = rect.top + rect.height / 2;
+      }
+      const endRadius = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y));
+      document.documentElement.classList.add('theme-transitioning');
+      try {
+        const vt = document.startViewTransition(() => applyDom(next));
+        vt.ready.then(() => {
+          document.documentElement.animate(
+            { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${endRadius}px at ${x}px ${y}px)`] },
+            { duration: 420, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', pseudoElement: '::view-transition-new(root)' }
+          );
+        }).catch(() => {});
+        vt.finished.finally(() => document.documentElement.classList.remove('theme-transitioning'));
+      } catch {
+        document.documentElement.classList.remove('theme-transitioning');
+        applyDom(next);
+      }
+    } else {
+      applyDom(next);
+    }
+
     if (persist) {
       try { localStorage.setItem(storageKey, next); } catch {}
       syncThemeToServer(next);
     }
-    for (const select of document.querySelectorAll('[data-theme-select]')) {
-      if (select.value !== next) select.value = next;
-    }
   };
+
+  applyDom(current);
 
   for (const select of document.querySelectorAll('[data-theme-select]')) {
     select.value = current;
-    select.addEventListener('change', () => applyTheme(select.value, true));
+    select.addEventListener('change', () => applyTheme(select.value, true, null, select));
   }
+  for (const btn of document.querySelectorAll('button[data-theme-option]')) {
+    btn.addEventListener('click', ev => applyTheme(btn.dataset.themeOption, true, ev, btn));
+  }
+
+  window.addEventListener('storage', ev => {
+    if (ev.key === storageKey && valid.has(ev.newValue)) applyDom(ev.newValue);
+  });
 
   // Reconcile with desktop launcher ui-preferences.json when localStorage is empty.
   try {
@@ -47,7 +109,7 @@
       fetch('/__ui_preferences', { credentials: 'same-origin' })
         .then(res => res.ok ? res.json() : null)
         .then(prefs => {
-          if (prefs?.theme && valid.has(prefs.theme)) applyTheme(prefs.theme, false);
+          if (prefs?.theme && valid.has(prefs.theme)) applyDom(prefs.theme);
         })
         .catch(() => {});
     }

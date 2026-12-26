@@ -12,6 +12,7 @@ All notable changes to **InventoryOps** are documented in this file. Prebuilt Wi
 - Added dynamic `gzip` compression for HTML/JSON responses ≥ 2 KB, idempotent `bootstrapWebAdmin` (`INVENTORYOPS_ADMIN_USER`/`PASSWORD` + `INVENTORYOPS_DEMO_MODE=1`), form submit loading feedback & skeleton shimmer CSS, Node test coverage in CI, and optional `.github/workflows/deploy-web.yml`.
 - Added `/api/v1/sku-series?product=<id>` API endpoint and interactive per-SKU selector on the SVG demand chart in `/analisis` for reload-free SKU inspection.
 - Added opt-in 1-click Demo Operator sign-in (`INVENTORYOPS_DEMO_MODE=1`, `POST /demo-login` restricted to non-admin `operator` role), public sandbox notice, and collapsible 3-step quick-start guide on the login screen.
+- Redesigned sidebar and login appearance controls with a 3-state segmented control (System / Light / Dark) and circular `document.startViewTransition()` clip-path reveal (eliminating truncated theme dropdown text), balanced dashboard panel alignment, and streamlined mobile navigation into a compact horizontal pill strip.
 
 ## v1.7.0 — 2026-12-26
 
