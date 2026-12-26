@@ -2,6 +2,13 @@
 
 All notable changes to **InventoryOps** are documented in this file. Prebuilt Windows x64 portable archives are published under [GitHub Releases](https://github.com/alexanderlopezz26/InventoryOps/releases).
 
+## v1.7.1 — 2026-12-26
+
+### Security
+- Protected `/__ui_preferences` behind the remote cryptographic gate when accessed over Cloudflare Tunnel, and replaced fixed `.tmp` filenames in `writeUiPrefs` with unique random temporary files.
+- Scoped rate-limit buckets by action (`remote_auth` vs `login`) and `CF-Connecting-IP` on verified remote tunnel requests with bounded pruning (max 1024 entries), plus bounded expiry eviction on `remoteSessions` (max 256 sessions).
+- Hardened `Dockerfile` with `.dockerignore`, non-root `USER node`, and aligned `EXPOSE 4310`.
+
 ## v1.7.0 — 2026-12-26
 
 ### Performance
