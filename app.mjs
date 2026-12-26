@@ -172,6 +172,24 @@ function report(db, path, url) {
 }
 
 function api(db, path, url) {
+  if (path === '/api/v1/sku-series') {
+    const productId = integer(url.searchParams.get('product'), 'Producto', 1);
+    const location = url.searchParams.get('location') ? integer(url.searchParams.get('location'), 'Ubicación', 0) : 0;
+    const row = analyze(db, location).find(item => item.id === productId);
+    if (!row) throw new InputError('Producto no encontrado en el análisis.', 404);
+    return JSON.stringify({
+      quantityScale: 1000,
+      product: row.id,
+      sku: row.sku,
+      name: row.name,
+      unit: row.unit,
+      stock: row.stock,
+      safety: row.safety,
+      reorder: row.reorder,
+      suggestion: row.suggestion,
+      daily: row.daily.slice(-28)
+    });
+  }
   if (path === '/api/v1/lookup') {
     const q = str(url.searchParams.get('q'), 'Búsqueda', 120);
     const location = url.searchParams.get('location') ? integer(url.searchParams.get('location'), 'Ubicación', 0) : 0;

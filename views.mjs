@@ -99,14 +99,20 @@ function chart(rows) {
     const y = (height - padBottom - h).toFixed(1);
     return `<rect class="chart-bar" x="${x}" y="${y}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" rx="3"><title>${e(d)} — ${quantity(value)} ${e(rows[0].unit)}</title></rect>`;
   }).join('');
-  return `<div class="chart-caption"><strong>${e(rows[0].sku)}</strong><span class="caption-name">${e(rows[0].name)}</span><span class="badge neutral">${e(rows[0].unit)}</span><span class="muted note">Prom: ${quantity(Math.round(avg))}/día</span></div>
+  const skuOptions = rows.filter(r => r.daily?.length).slice(0, 40)
+    .map(r => `<option value="${r.id}">${e(r.sku)} — ${e(r.name)}</option>`).join('');
+  const skuSelector = rows.length > 1
+    ? `<label class="sku-chart-picker"><span>Cambiar SKU</span><select data-sku-chart-select aria-label="Seleccionar SKU para graficar">${skuOptions}</select></label>`
+    : '';
+  return `<div class="sku-chart-box" data-sku-chart-box>${skuSelector}
+    <div class="chart-caption" data-sku-caption><strong>${e(rows[0].sku)}</strong><span class="caption-name">${e(rows[0].name)}</span><span class="badge neutral">${e(rows[0].unit)}</span><span class="muted note">Prom: ${quantity(Math.round(avg))}/día</span></div>
     <div class="chart chart-svg-wrap" role="img" aria-label="Demanda diaria de ${e(rows[0].sku)}. Consulta los valores debajo.">
-      <svg class="demand-svg" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none">
+      <svg class="demand-svg" data-sku-svg viewBox="0 0 ${width} ${height}" preserveAspectRatio="none">
         <line class="chart-avg-line" x1="0" y1="${avgY}" x2="${width}" y2="${avgY}" stroke-dasharray="4 4"/>
         ${bars}
       </svg>
-    </div><div class="chart-axis"><span>${points[0][0]}</span><span>Máx: ${quantity(max)}</span><span>${points.at(-1)[0]}</span></div>
-    <details><summary>Ver valores diarios</summary>${table(['Fecha', 'Salidas'], points.map(([day, value]) => [day, quantity(value)]))}</details>`;
+    </div><div class="chart-axis" data-sku-axis><span>${points[0][0]}</span><span>Máx: ${quantity(max)}</span><span>${points.at(-1)[0]}</span></div>
+    <details><summary>Ver valores diarios</summary>${table(['Fecha', 'Salidas'], points.map(([day, value]) => [day, quantity(value)]))}</details></div>`;
 }
 
 function pager(basePath, q, paged) {
