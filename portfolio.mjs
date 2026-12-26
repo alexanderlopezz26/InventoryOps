@@ -1,5 +1,6 @@
-import { decimal, InputError } from './inventory.mjs';
-import { loadPlan } from './planning.mjs';
+import { all, decimal, InputError } from './inventory.mjs';
+import { projectPlan, scenario } from './planning.mjs';
+import { analyze } from './reports.mjs';
 
 export const portfolioLimit = 12;
 
@@ -50,17 +51,36 @@ export function loadPortfolio(db, query, products, locations, date = new Date())
   if (query.has('demand')) assumptions.set('demand',query.get('demand'));
 
   // Una sola instantánea mantiene coherentes los saldos, costos y recepciones de todos los SKU.
+  const numIds = ids.map(Number);
+  const ph = numIds.map(() => '?').join(',');
   db.exec('SAVEPOINT portfolio_read');
   let rows;
   try {
-    rows = ids.map(id=>{
-      const plan = loadPlan(db,Number(id),location,assumptions,date);
-      const { item, suggestion, shortage, shortageBeforeArrival, rate, due } = plan;
-      const cost = suggestion > 0 && item.unitCost > 0 ? lineCost(suggestion,item.unitCost) : null;
+    const analyzed = new Map(analyze(db, location, date, numIds).map(item => [item.id, item]));
+    const firstByProduct = new Map(
+      all(db, `SELECT l.product, MIN(o.at) AS at FROM ledger l JOIN operations o ON o.id=l.operation
+        WHERE l.product IN (${ph}) AND (?=0 OR l.location=?) GROUP BY l.product`, ...numIds, location, location)
+        .map(row => [row.product, row.at?.slice(0, 10) ?? null])
+    );
+    const ordersByProduct = Map.groupBy(
+      all(db, `SELECT l.product, o.due, SUM(l.quantity-l.received) AS quantity
+        FROM order_lines l JOIN orders o ON o.id=l.order_id
+        WHERE l.product IN (${ph}) AND o.closed=0 AND l.received<l.quantity AND (?=0 OR o.location=?)
+        GROUP BY l.product, o.due ORDER BY o.due`, ...numIds, location, location),
+      row => row.product
+    );
+    rows = numIds.map(id => {
+      const item = analyzed.get(id);
+      const first = firstByProduct.get(id);
+      const history = item.daily.filter(row => first && row.date >= first).map(row => row.quantity);
+      const orders = ordersByProduct.get(id) ?? [];
+      const plan = projectPlan({ history, stock: item.stock, minimum: item.minimum, orders }, scenario(assumptions, item.lead), date, null);
+      const { suggestion, shortage, shortageBeforeArrival, rate, due } = plan;
+      const cost = suggestion > 0 && item.unitCost > 0 ? lineCost(suggestion, item.unitCost) : null;
       return {
-        id:item.id, sku:item.sku, unit:item.unit, lead:item.lead, leadEstimated:item.leadEstimated,
-        quantity:suggestion, cost, shortage, atRisk:shortageBeforeArrival, rate, due,
-        arrivalStock:plan.timeline[item.lead].opening
+        id: item.id, sku: item.sku, unit: item.unit, lead: item.lead, leadEstimated: item.leadEstimated,
+        quantity: suggestion, cost, shortage, atRisk: shortageBeforeArrival, rate, due,
+        arrivalStock: plan.timeline[item.lead].opening
       };
     });
   } finally {

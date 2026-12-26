@@ -36,16 +36,37 @@ export function forecast(history, horizon) {
   const alternative = activeDays > 0 && activeDays <= recent.length/2 ? intermittentRate(history) : null;
   const errors = { average:[], paired:[], sba:[] };
   const last = history.length-horizon;
+  // Prefix sums make rolling-origin moving average and horizon actuals O(1) per step.
+  const prefix = new Float64Array(history.length + 1);
+  for (let i = 0; i < history.length; i++) prefix[i + 1] = prefix[i] + history[i];
+  const startOrigin = Math.max(trainingDays, last - 27);
+  // Precompute incremental Croston-SBA state up to startOrigin - 1.
+  let sbaSize = 0, sbaInterval = 0, sbaPrev = -1, sbaEvents = 0;
+  const stepSba = index => {
+    const demand = history[index];
+    if (demand === 0) return;
+    if (sbaEvents === 0) {
+      sbaSize = demand;
+      sbaInterval = index + 1;
+    } else {
+      sbaSize += alpha * (demand - sbaSize);
+      sbaInterval += alpha * (index - sbaPrev - sbaInterval);
+    }
+    sbaPrev = index;
+    sbaEvents++;
+  };
+  for (let i = 0; i < startOrigin && i < history.length; i++) stepSba(i);
   // 'origin' is the first day evaluated. Training ends on the previous day.
-  for (let origin=Math.max(trainingDays,last-27);origin<=last;origin++) {
-    const training = history.slice(0,origin);
-    const actual = sum(history.slice(origin,origin+horizon));
-    const error = averageRate(training)*horizon-actual;
+  for (let origin = startOrigin; origin <= last; origin++) {
+    if (origin > startOrigin) stepSba(origin - 1);
+    const avgRate = (prefix[origin] - prefix[Math.max(0, origin - trainingDays)]) / Math.min(origin, trainingDays);
+    const actual = prefix[origin + horizon] - prefix[origin];
+    const error = avgRate * horizon - actual;
     errors.average.push(error);
-    const sba = intermittentRate(training);
+    const sba = sbaEvents < 3 ? null : (1 - alpha / 2) * sbaSize / sbaInterval;
     if (sba !== null) {
       errors.paired.push(error);
-      errors.sba.push(sba*horizon-actual);
+      errors.sba.push(sba * horizon - actual);
     }
   }
   const score = entries => entries.length >= minimumOrigins

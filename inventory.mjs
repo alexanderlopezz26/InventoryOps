@@ -60,25 +60,71 @@ export function checkPassword(value, encoded) {
     timingSafeEqual(scryptSync(value, salt, 64, passwordOptions), Buffer.from(hash, 'hex')) && Boolean(match);
 }
 
+const stmtCache = new WeakMap();
+
+function prepared(db, sql) {
+  let map = stmtCache.get(db);
+  if (!map) {
+    map = new Map();
+    stmtCache.set(db, map);
+  }
+  let stmt = map.get(sql);
+  if (!stmt) {
+    stmt = db.prepare(sql);
+    if (map.size > 256) map.clear();
+    map.set(sql, stmt);
+  }
+  return stmt;
+}
+
+function ensureStockCurrent(db) {
+  const exists = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='stock_current'").get();
+  if (exists) return;
+  db.exec(`
+    CREATE INDEX IF NOT EXISTS order_lines_product ON order_lines(product);
+    CREATE INDEX IF NOT EXISTS orders_open_loc ON orders(closed,location);
+    CREATE TABLE stock_current (
+      product INTEGER NOT NULL REFERENCES products(id),
+      location INTEGER NOT NULL REFERENCES locations(id),
+      balance INTEGER NOT NULL CHECK(balance BETWEEN 0 AND 1000000000000),
+      version INTEGER NOT NULL,
+      PRIMARY KEY(product,location)
+    ) STRICT;
+    CREATE INDEX stock_current_loc ON stock_current(location,product);
+    INSERT INTO stock_current(product,location,balance,version)
+      SELECT l.product,l.location,l.balance,l.id FROM ledger l
+      JOIN (SELECT MAX(id) AS id FROM ledger GROUP BY product,location) latest ON latest.id=l.id;
+    CREATE TRIGGER ledger_sync_stock_current AFTER INSERT ON ledger BEGIN
+      INSERT INTO stock_current(product,location,balance,version)
+      VALUES (NEW.product,NEW.location,NEW.balance,NEW.id)
+      ON CONFLICT(product,location) DO UPDATE SET balance=excluded.balance, version=excluded.version;
+    END;
+    DROP VIEW IF EXISTS stock;
+    CREATE VIEW stock AS SELECT product,location,balance,version FROM stock_current;
+  `);
+}
+
 export function open(file) {
   if (file !== ':memory:') mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
   const db = new DatabaseSync(file);
-  db.exec('PRAGMA busy_timeout=5000; PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL');
+  db.exec('PRAGMA busy_timeout=5000; PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA temp_store=MEMORY; PRAGMA cache_size=-32000');
   transaction(db, () => {
     const version = db.prepare('PRAGMA user_version').get().user_version;
     if (version === 0) {
       db.exec(readFileSync(new URL('./schema.sql', import.meta.url), 'utf8'));
       db.exec('PRAGMA user_version=1');
-    } else if (version !== 1) {
+    } else if (version === 1) {
+      ensureStockCurrent(db);
+    } else {
       throw new Error('Versión de base de datos incompatible.');
     }
   });
   return db;
 }
 
-export const all = (db, sql, ...args) => db.prepare(sql).all(...args);
-export const one = (db, sql, ...args) => db.prepare(sql).get(...args);
-export const run = (db, sql, ...args) => db.prepare(sql).run(...args);
+export const all = (db, sql, ...args) => prepared(db, sql).all(...args);
+export const one = (db, sql, ...args) => prepared(db, sql).get(...args);
+export const run = (db, sql, ...args) => prepared(db, sql).run(...args);
 
 export function transaction(db, work) {
   const nested = db.isTransaction;

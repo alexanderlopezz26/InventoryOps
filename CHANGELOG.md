@@ -2,6 +2,19 @@
 
 All notable changes to **InventoryOps** are documented in this file. Prebuilt Windows x64 portable archives are published under [GitHub Releases](https://github.com/alexanderlopezz26/InventoryOps/releases).
 
+## v1.7.0 — 2026-12-26
+
+### Performance
+- Materialized live stock balances into `stock_current` maintained via an `AFTER INSERT ON ledger` trigger (auto-migrated for existing `user_version=1` databases), turning `VIEW stock` from a full-table ledger scan into an $O(1)$ lookup.
+- Eliminated the 72-query N+1 loop in `loadPortfolio()` by batching `analyze()`, first-movement, and pending-order queries across all selected SKUs.
+- Added `WeakMap` prepared-statement caching (`StatementSync`), WAL `PRAGMA synchronous=NORMAL` + memory temp store, $O(1)$-invalidated `analyze()` caching, and $O(N)$ prefix-sum + incremental Croston-SBA rolling-origin forecasting.
+- Added precompressed `gzip` static assets with SHA-256 `ETag`, `304 Not Modified`, and `Cache-Control: public, max-age=3600`.
+
+### Added / Improved
+- Replaced rotated `<meter>` bars with an interactive responsive SVG demand chart with average reference line and hover tooltips.
+- Eliminated theme FOUC via synchronous `/theme-init.js` (strict CSP `script-src 'self'`), added cross-document CSS View Transitions, and added `Dockerfile` for multi-environment deployment.
+- Synced `package.json` to `1.7.0`, cleaned stale tool references from `docs/arquitectura.html`, and removed obsolete `scripts/package-release.ps1`.
+
 ## v1.6.1 — 2026-12-23
 
 ### Added

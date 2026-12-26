@@ -50,13 +50,27 @@ CREATE INDEX ledger_pair ON ledger(product,location,id DESC);
 CREATE INDEX operations_date ON operations(at);
 CREATE UNIQUE INDEX unique_receipt_reference ON operations(entity,note COLLATE NOCASE) WHERE action='receive';
 CREATE INDEX session_expiry ON sessions(expires);
+CREATE INDEX order_lines_product ON order_lines(product);
+CREATE INDEX orders_open_loc ON orders(closed,location);
+CREATE TABLE stock_current (
+  product INTEGER NOT NULL REFERENCES products(id),
+  location INTEGER NOT NULL REFERENCES locations(id),
+  balance INTEGER NOT NULL CHECK(balance BETWEEN 0 AND 1000000000000),
+  version INTEGER NOT NULL,
+  PRIMARY KEY(product,location)
+) STRICT;
+CREATE INDEX stock_current_loc ON stock_current(location,product);
 CREATE TRIGGER ledger_no_update BEFORE UPDATE ON ledger BEGIN SELECT RAISE(ABORT,'immutable ledger'); END;
 CREATE TRIGGER ledger_no_delete BEFORE DELETE ON ledger BEGIN SELECT RAISE(ABORT,'immutable ledger'); END;
 CREATE TRIGGER operations_no_update BEFORE UPDATE ON operations BEGIN SELECT RAISE(ABORT,'immutable audit'); END;
 CREATE TRIGGER operations_no_delete BEFORE DELETE ON operations BEGIN SELECT RAISE(ABORT,'immutable audit'); END;
+CREATE TRIGGER ledger_sync_stock_current AFTER INSERT ON ledger BEGIN
+  INSERT INTO stock_current(product,location,balance,version)
+  VALUES (NEW.product,NEW.location,NEW.balance,NEW.id)
+  ON CONFLICT(product,location) DO UPDATE SET balance=excluded.balance, version=excluded.version;
+END;
 CREATE VIEW stock AS
-  SELECT l.product,l.location,l.balance,l.id AS version FROM ledger l
-  JOIN (SELECT MAX(id) AS id FROM ledger GROUP BY product,location) latest ON latest.id=l.id;
+  SELECT product,location,balance,version FROM stock_current;
 CREATE VIEW history AS
   SELECT l.*,o.at,o.action,o.note,u.name AS actor,p.sku,p.name AS product_name,
     w.name || ' / ' || s.name AS place,ol.order_id

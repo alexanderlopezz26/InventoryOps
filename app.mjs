@@ -3,6 +3,7 @@ import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypt
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { gzipSync } from 'node:zlib';
 import { all, one, run, open, transaction, mutate, credentials, checkPassword, key, digest, now, str, integer, InputError } from './inventory.mjs';
 import { analyze, csv, historyRows, historyScope, importHeader, importProducts, lookupProducts, stockCSV } from './reports.mjs';
 import { seedDemo } from './demo.mjs';
@@ -22,11 +23,18 @@ const formFields = {
   receive: 'line quantity note order', close: 'id note', import: 'csv confirm',
   user: 'name role password', 'user-status': 'id active', 'user-password': 'id password'
 };
+const makeAsset = (type, file) => {
+  const raw = readFileSync(new URL(file, import.meta.url));
+  const gz = gzipSync(raw);
+  const etag = `"${createHash('sha256').update(raw).digest('hex').slice(0, 16)}"`;
+  return { type, raw, gz, etag };
+};
 const resources = {
-  '/style.css': ['text/css; charset=utf-8', readFileSync(new URL('./style.css', import.meta.url))],
-  '/client.js': ['text/javascript; charset=utf-8', readFileSync(new URL('./client.js', import.meta.url))],
-  '/i18n.js': ['text/javascript; charset=utf-8', readFileSync(new URL('./i18n.js', import.meta.url))],
-  '/favicon.svg': ['image/svg+xml; charset=utf-8', readFileSync(new URL('./favicon.svg', import.meta.url))]
+  '/style.css': makeAsset('text/css; charset=utf-8', './style.css'),
+  '/theme-init.js': makeAsset('text/javascript; charset=utf-8', './theme-init.js'),
+  '/client.js': makeAsset('text/javascript; charset=utf-8', './client.js'),
+  '/i18n.js': makeAsset('text/javascript; charset=utf-8', './i18n.js'),
+  '/favicon.svg': makeAsset('image/svg+xml; charset=utf-8', './favicon.svg')
 };
 const sessionTime = 12 * 60 * 60 * 1000;
 const remoteSessionTime = 4 * 60 * 60 * 1000;
@@ -327,8 +335,16 @@ export function server(db, options = {}) {
       }
 
       if (request.method === 'GET' && Object.hasOwn(resources, path)) {
-        const [type, asset] = resources[path];
-        return send(response, 200, asset, type);
+        const asset = resources[path];
+        const cacheHeaders = { 'Cache-Control': 'public, max-age=3600', ETag: asset.etag, Vary: 'Accept-Encoding' };
+        if (request.headers['if-none-match'] === asset.etag) {
+          return send(response, 304, '', asset.type, cacheHeaders);
+        }
+        const acceptsGzip = /\bgzip\b/i.test(String(request.headers['accept-encoding'] ?? ''));
+        if (acceptsGzip) {
+          return send(response, 200, asset.gz, asset.type, { ...cacheHeaders, 'Content-Encoding': 'gzip' });
+        }
+        return send(response, 200, asset.raw, asset.type, cacheHeaders);
       }
 
       if (path === '/__ui_preferences') {

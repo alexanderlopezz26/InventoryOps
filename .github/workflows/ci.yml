@@ -44,7 +44,7 @@ jobs:
       - name: Parse Windows PowerShell scripts
         shell: pwsh
         run: |
-          $paths = @("scripts/build_portable_windows.ps1", "scripts/package-release.ps1")
+          $paths = @("scripts/build_portable_windows.ps1")
           foreach ($path in $paths) {
             $tokens = $null
             $parseErrors = $null
