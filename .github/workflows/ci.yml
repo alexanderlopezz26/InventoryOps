@@ -61,8 +61,8 @@ jobs:
             }
           }
 
-      - name: Run complete automated test suite
-        run: npm test
+      - name: Run complete automated test suite with coverage
+        run: node --disable-warning=ExperimentalWarning --test --experimental-test-coverage
 
       - name: Run SQLite diagnostics check on clean temporary DB
         run: INVENTORY_DB=/tmp/inventoryops-ci-diag.sqlite npm run check
