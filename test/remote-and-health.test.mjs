@@ -6,7 +6,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { request as httpRequest } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { open } from '../inventory.mjs';
+import { one, open } from '../inventory.mjs';
 import { bootstrapWebAdmin, checkNode24, server } from '../app.mjs';
 
 function sendRaw(port, { method = 'GET', path = '/', headers = {}, body = '' } = {}) {
@@ -268,4 +268,12 @@ test('bootstrapWebAdmin seeds admin idempotently and dynamic HTML responses supp
   });
   assert.equal(gzRes.status, 200);
   assert.equal(gzRes.headers['content-encoding'], 'gzip');
+
+  // Verify /api/v1/sku-series returns daily demand series for an existing SKU.
+  const firstProduct = one(db, 'SELECT id FROM products ORDER BY id LIMIT 1');
+  const seriesRes = await fetch(`${base}/api/v1/sku-series?product=${firstProduct.id}`, { headers: { Cookie: cookie } });
+  assert.equal(seriesRes.status, 200);
+  const seriesJson = await seriesRes.json();
+  assert.equal(seriesJson.product, firstProduct.id);
+  assert.ok(Array.isArray(seriesJson.daily));
 });

@@ -161,3 +161,79 @@ document.addEventListener('submit', event => {
     submitBtn.classList.add('is-loading');
   }
 });
+
+// Interactive per-SKU demand chart switching via /api/v1/sku-series.
+for (const box of document.querySelectorAll('[data-sku-chart-box]')) {
+  const picker = box.querySelector('[data-sku-chart-select]');
+  const svg = box.querySelector('[data-sku-svg]');
+  const caption = box.querySelector('[data-sku-caption]');
+  const axis = box.querySelector('[data-sku-axis]');
+  if (!picker || !svg) continue;
+  picker.addEventListener('change', async () => {
+    const product = picker.value;
+    if (!product) return;
+    svg.style.opacity = '0.45';
+    try {
+      const res = await fetch('/api/v1/sku-series?product=' + encodeURIComponent(product), { credentials: 'same-origin' });
+      if (!res.ok) return;
+      const data = await res.json();
+      const pts = Array.isArray(data.daily) ? data.daily : [];
+      if (!pts.length) return;
+      const max = Math.max(1, ...pts.map(p => p.quantity));
+      const avg = pts.reduce((s, p) => s + p.quantity, 0) / pts.length;
+      const width = 560, height = 160, padTop = 14, padBottom = 10, usableH = height - padTop - padBottom;
+      const barW = Math.max(6, (width / pts.length) - 4);
+      const avgY = (height - padBottom - (avg / max) * usableH).toFixed(1);
+      const fmt = v => (v / (data.quantityScale || 1000)).toFixed(3).replace(/\.?0+$/, '') || '0';
+      const ns = 'http://www.w3.org/2000/svg';
+      svg.textContent = '';
+      const avgLine = document.createElementNS(ns, 'line');
+      avgLine.setAttribute('class', 'chart-avg-line');
+      avgLine.setAttribute('x1', '0');
+      avgLine.setAttribute('y1', avgY);
+      avgLine.setAttribute('x2', String(width));
+      avgLine.setAttribute('y2', avgY);
+      avgLine.setAttribute('stroke-dasharray', '4 4');
+      svg.appendChild(avgLine);
+      pts.forEach((p, idx) => {
+        const h = Math.max(2, (p.quantity / max) * usableH);
+        const rect = document.createElementNS(ns, 'rect');
+        rect.setAttribute('class', 'chart-bar');
+        rect.setAttribute('x', (idx * (width / pts.length) + 2).toFixed(1));
+        rect.setAttribute('y', (height - padBottom - h).toFixed(1));
+        rect.setAttribute('width', barW.toFixed(1));
+        rect.setAttribute('height', h.toFixed(1));
+        rect.setAttribute('rx', '3');
+        const title = document.createElementNS(ns, 'title');
+        title.textContent = `${p.date} — ${fmt(p.quantity)} ${data.unit}`;
+        rect.appendChild(title);
+        svg.appendChild(rect);
+      });
+      if (caption) {
+        caption.textContent = '';
+        const strong = document.createElement('strong');
+        strong.textContent = data.sku;
+        const nameSpan = document.createElement('span');
+        nameSpan.className = 'caption-name';
+        nameSpan.textContent = data.name;
+        const unitSpan = document.createElement('span');
+        unitSpan.className = 'badge neutral';
+        unitSpan.textContent = data.unit;
+        const avgSpan = document.createElement('span');
+        avgSpan.className = 'muted note';
+        avgSpan.textContent = `Prom: ${fmt(Math.round(avg))}/día`;
+        caption.append(strong, nameSpan, unitSpan, avgSpan);
+      }
+      if (axis) {
+        axis.textContent = '';
+        for (const text of [pts[0].date, `Máx: ${fmt(max)}`, pts.at(-1).date]) {
+          const sp = document.createElement('span');
+          sp.textContent = text;
+          axis.appendChild(sp);
+        }
+      }
+    } finally {
+      svg.style.opacity = '1';
+    }
+  });
+}
