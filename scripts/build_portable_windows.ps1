@@ -142,6 +142,7 @@ try {
         "demo.mjs",
         "ui.mjs",
         "views.mjs",
+        "theme-init.js",
         "client.js",
         "i18n.js",
         "favicon.svg",
