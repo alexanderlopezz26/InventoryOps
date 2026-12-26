@@ -127,5 +127,6 @@ Strictly chronological out-of-sample evaluation across **200 real SKUs** from th
   - An **immutable stock ledger** preserves full movement auditability and prevents silent stock drift.
   - Separating **planning, purchase proposal, and receipt** lets operators test demand and budget trade-offs before mutating inventory.
   - **Zero npm dependencies**: built entirely on Node.js 24 standard library and embedded SQLite, minimizing supply-chain surface and simplifying portable packaging.
+- **Web / Docker HTTPS deployment**: behind a TLS reverse proxy (Render, Koyeb, AWS ALB, or Nginx), set `INVENTORY_HOST=0.0.0.0`, `INVENTORYOPS_DEPLOYMENT_MODE=web`, `INVENTORYOPS_HTTPS_ONLY=1`, and `INVENTORYOPS_ALLOWED_HOSTS=<your-domain>` (supports `PORT`; defaults to `127.0.0.1` and `0` for local portable runs).
 
 See [CHANGELOG.md](CHANGELOG.md) and [SECURITY.md](SECURITY.md). Released under the [MIT License](LICENSE).
