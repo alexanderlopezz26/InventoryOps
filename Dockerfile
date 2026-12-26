@@ -7,8 +7,10 @@ WORKDIR /app
 
 COPY . .
 
-RUN mkdir -p /data
+RUN mkdir -p /data && chown -R node:node /app /data
 
-EXPOSE 3000
+USER node
+
+EXPOSE 4310
 
 CMD ["node", "--disable-warning=ExperimentalWarning", "app.mjs"]

@@ -209,7 +209,7 @@ export function server(db, options = {}) {
     if (prefsPath) {
       try {
         mkdirSync(dirname(prefsPath), { recursive: true });
-        const tmp = prefsPath + '.tmp';
+        const tmp = `${prefsPath}.${randomBytes(6).toString('hex')}.tmp`;
         writeFileSync(tmp, JSON.stringify(next), 'utf8');
         renameSync(tmp, prefsPath);
       } catch {}
@@ -217,15 +217,24 @@ export function server(db, options = {}) {
     return next;
   };
 
-  const attempt = request => {
-    const address = request.socket.remoteAddress;
+  const attempt = (request, scope = 'login', remoteReq = false) => {
+    const clientIp = remoteReq
+      ? String(request.headers['cf-connecting-ip'] || request.socket.remoteAddress || 'remote').slice(0, 64)
+      : String(request.socket.remoteAddress || 'local').slice(0, 64);
+    const bucketKey = `${scope}:${clientIp}`;
     const time = Date.now();
-    const last = attempts.get(address);
+    if (attempts.size >= 1024) {
+      for (const [k, v] of attempts) {
+        if (time > v.until) attempts.delete(k);
+      }
+      if (attempts.size >= 1024) attempts.delete(attempts.keys().next().value);
+    }
+    const last = attempts.get(bucketKey);
     const counter = !last || time > last.until ? { count: 0, until: time + 60000 } : last;
     counter.count++;
-    attempts.set(address, counter);
+    attempts.set(bucketKey, counter);
     if (counter.count > 8) throw new InputError('Demasiados intentos. Espera un minuto.', 429);
-    return () => attempts.delete(address);
+    return () => attempts.delete(bucketKey);
   };
 
   const hasValidRemoteSession = request => {
@@ -348,6 +357,9 @@ export function server(db, options = {}) {
       }
 
       if (path === '/__ui_preferences') {
+        if (isRemote && !hasValidRemoteSession(request)) {
+          throw new InputError('Se requiere clave de acceso remoto.', 401);
+        }
         if (request.method === 'GET') {
           return send(response, 200, JSON.stringify(readUiPrefs()), 'application/json; charset=utf-8');
         }
@@ -369,15 +381,20 @@ export function server(db, options = {}) {
       // Remote access 256-bit cryptographic gate (in addition to normal InventoryOps login).
       if (isRemote && !hasValidRemoteSession(request)) {
         if (request.method === 'POST' && path === '/remote-auth') {
-          const clearAttempts = attempt(request);
+          const clearAttempts = attempt(request, 'remote_auth', true);
           const candidate = typeof input.remote_key === 'string' ? input.remote_key.trim() : '';
           const computed = hashRemoteKey(candidate, remote.saltHex);
           if (!candidate || !safeEqual(computed, remote.hashHex)) {
             return send(response, 401, remoteGate('Clave de acceso remoto incorrecta.', remote.host));
           }
           clearAttempts();
+          const nowTs = Date.now();
+          for (const [k, exp] of remoteSessions) {
+            if (exp <= nowTs) remoteSessions.delete(k);
+          }
+          if (remoteSessions.size >= 256) remoteSessions.delete(remoteSessions.keys().next().value);
           const newRemoteToken = randomBytes(32).toString('hex');
-          remoteSessions.set(digest(newRemoteToken), Date.now() + remoteSessionTime);
+          remoteSessions.set(digest(newRemoteToken), nowTs + remoteSessionTime);
           return redirect(response, '/', cookie(newRemoteToken, remoteSessionTime / 1000, true, 'inventory_remote'));
         }
         if (path.startsWith('/api/')) throw new InputError('Se requiere clave de acceso remoto.', 401);

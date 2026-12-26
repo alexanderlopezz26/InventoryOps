@@ -1,0 +1,11 @@
+.git
+data/
+dist/
+test/
+.cache/
+*.sqlite*
+*.log
+.env
+.runtime/
+*.dpapi
+*.secret
