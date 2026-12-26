@@ -55,22 +55,31 @@ export const brandMark =
   '<span class="brand-mark" aria-hidden="true">I<span>O</span></span><span class="brand-word">Inventory<strong>Ops</strong></span>';
 
 export const themeControl = (compact = false) => `<div class="theme-control${compact ? ' compact' : ''}">
-  <label class="theme-label">
+  <label class="theme-label lang-pill">
+    <svg class="icon util-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8M12 3a14.5 14.5 0 0 0 0 18M12 3a14.5 14.5 0 0 1 0 18"/></svg>
     <span class="visually-hidden" data-i18n="selector.language">Idioma</span>
     <select data-lang-select aria-label="Idioma de la interfaz" data-i18n-aria-label="selector.language.aria">
       <option value="es" data-i18n-ignore>Español</option>
       <option value="en" data-i18n-ignore>English</option>
     </select>
   </label>
-  <label class="theme-label">
-    <span class="theme-icon">${iconSvg('theme', 15)}</span>
-    <span class="visually-hidden" data-i18n="selector.theme.aria">Tema visual</span>
-    <select data-theme-select aria-label="Tema visual" data-i18n-aria-label="selector.theme.aria">
-      <option value="auto" data-i18n="theme.auto">Tema: Sistema</option>
-      <option value="light" data-i18n="theme.light">Tema: Claro</option>
-      <option value="dark" data-i18n="theme.dark">Tema: Oscuro</option>
-    </select>
-  </label>
+  <div class="theme-segmented" role="group" aria-label="Tema visual" data-i18n-aria-label="selector.theme.aria" data-active-index="0">
+    <span class="theme-segmented-indicator" aria-hidden="true"></span>
+    <button type="button" class="theme-seg-btn" data-theme-option="auto" aria-pressed="true" title="Sistema" aria-label="Sistema">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>
+    </button>
+    <button type="button" class="theme-seg-btn" data-theme-option="light" aria-pressed="false" title="Claro" aria-label="Claro">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
+    </button>
+    <button type="button" class="theme-seg-btn" data-theme-option="dark" aria-pressed="false" title="Oscuro" aria-label="Oscuro">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+    </button>
+  </div>
+  <select class="visually-hidden" data-theme-select tabindex="-1" aria-hidden="true">
+    <option value="auto" data-i18n="theme.auto">Tema: Sistema</option>
+    <option value="light" data-i18n="theme.light">Tema: Claro</option>
+    <option value="dark" data-i18n="theme.dark">Tema: Oscuro</option>
+  </select>
 </div>`;
 
 export function renderDocument(title, body, extraClass = '') {
