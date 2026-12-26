@@ -185,3 +185,49 @@ test('configuracion page exposes SQLite status and admin integrity verification 
   const verifiedHtml = await (await fetch(`${base}/configuracion?verificar=1`, { headers: { Cookie: cookie } })).text();
   assert.match(verifiedHtml, /Integridad verificada/);
 });
+
+test('INVENTORYOPS_HTTPS_ONLY=1 redirects plain HTTP, sets HSTS and Secure cookies in web mode', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'inventoryops-https-'));
+  const db = open(join(dir, 'https.sqlite'));
+  const service = server(db, {
+    httpsOnly: true,
+    deploymentMode: 'web',
+    allowedHosts: ['inv.example.com']
+  });
+  service.listen(0, '127.0.0.1');
+  await once(service, 'listening');
+  const port = service.address().port;
+  t.after(async () => {
+    await new Promise(resolve => service.close(resolve));
+    db.close();
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  // Plain HTTP request redirects with 308 to HTTPS.
+  const plain = await sendRaw(port, { path: '/catalogo', headers: { Host: 'inv.example.com' } });
+  assert.equal(plain.status, 308);
+  assert.equal(plain.headers.location, 'https://inv.example.com/catalogo');
+  assert.match(plain.headers['strict-transport-security'], /max-age=31536000/);
+
+  // Healthcheck remains accessible without redirect.
+  const health = await sendRaw(port, { path: '/healthz', headers: { Host: 'inv.example.com' } });
+  assert.equal(health.status, 200);
+
+  // Proxied HTTPS request receives HSTS, Permissions-Policy, COOP, and Secure session cookie on setup.
+  const setup = await sendRaw(port, {
+    method: 'POST', path: '/setup',
+    headers: {
+      Host: 'inv.example.com',
+      Origin: 'https://inv.example.com',
+      'X-Forwarded-Proto': 'https',
+      'Content-Type': 'application/x-www-form-urlencoded'
+    },
+    body: new URLSearchParams({ name: 'WebAdmin', password: 'SyntheticWebPass2026!' }).toString()
+  });
+  assert.equal(setup.status, 303);
+  assert.match(setup.headers['strict-transport-security'], /preload/);
+  assert.equal(setup.headers['permissions-policy'], 'camera=(), microphone=(), geolocation=()');
+  assert.equal(setup.headers['cross-origin-opener-policy'], 'same-origin');
+  const setCookie = setup.headers['set-cookie']?.[0] ?? '';
+  assert.match(setCookie, /HttpOnly; SameSite=Strict;.*Secure/);
+});

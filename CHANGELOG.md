@@ -7,7 +7,8 @@ All notable changes to **InventoryOps** are documented in this file. Prebuilt Wi
 ### Security
 - Protected `/__ui_preferences` behind the remote cryptographic gate when accessed over Cloudflare Tunnel, and replaced fixed `.tmp` filenames in `writeUiPrefs` with unique random temporary files.
 - Scoped rate-limit buckets by action (`remote_auth` vs `login`) and `CF-Connecting-IP` on verified remote tunnel requests with bounded pruning (max 1024 entries), plus bounded expiry eviction on `remoteSessions` (max 256 sessions).
-- Hardened `Dockerfile` with `.dockerignore`, non-root `USER node`, and aligned `EXPOSE 4310`.
+- Hardened `Dockerfile` with `.dockerignore`, non-root `USER node`, `INVENTORY_HOST=0.0.0.0`, `INVENTORYOPS_DEPLOYMENT_MODE=web`, and aligned `EXPOSE 4310`.
+- Standardized `INVENTORYOPS_HTTPS_ONLY=1` (`308` HTTP→HTTPS redirect, HSTS preload, mandatory `Secure` session cookies, `Permissions-Policy`, `Cross-Origin-Opener-Policy`), added `INVENTORYOPS_ALLOWED_HOSTS` / `RENDER_EXTERNAL_HOSTNAME`, `INVENTORY_HOST`, and `PORT` environment variable support.
 
 ## v1.7.0 — 2026-12-26
 

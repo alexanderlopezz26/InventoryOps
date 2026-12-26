@@ -127,5 +127,6 @@ Evaluación cronológica fuera de muestra sobre **200 SKUs reales** del dataset 
   - Un **libro inmutable** conserva la trazabilidad completa de cada movimiento y evita saldos inconsistentes.
   - Separar **planificación, propuesta y recepción** permite simular escenarios y presupuesto antes de alterar existencias.
   - **Cero dependencias npm**: todo corre sobre la librería estándar de Node.js 24 y SQLite integrado, reduciendo superficie de ataque y simplificando la distribución portable.
+- **Despliegue web / Docker con HTTPS**: detrás de un proxy TLS (Render, Koyeb, AWS ALB o Nginx), configura `INVENTORY_HOST=0.0.0.0`, `INVENTORYOPS_DEPLOYMENT_MODE=web`, `INVENTORYOPS_HTTPS_ONLY=1` e `INVENTORYOPS_ALLOWED_HOSTS=<tu-dominio>` (soporta `PORT`; mantiene `127.0.0.1` y `0` por defecto en el portable).
 
 Consulta [CHANGELOG.md](CHANGELOG.md) *(en inglés)* y [SECURITY.md](SECURITY.md) *(en inglés)*. Licencia [MIT](LICENSE).

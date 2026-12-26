@@ -41,6 +41,8 @@ const remoteSessionTime = 4 * 60 * 60 * 1000;
 const bodyLimit = 600 * 1024;
 const browserHeaders = {
   'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin',
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+  'Cross-Origin-Opener-Policy': 'same-origin',
   'Content-Security-Policy': "default-src 'none'; img-src 'self'; style-src 'self'; script-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
   'Cross-Origin-Resource-Policy': 'same-origin', 'X-Frame-Options': 'DENY'
 };
@@ -184,6 +186,19 @@ export function server(db, options = {}) {
   const controlToken = typeof options.controlToken === 'string' ? options.controlToken : '';
   const onShutdown = typeof options.onShutdown === 'function' ? options.onShutdown : null;
   const dataDir = typeof options.dataDir === 'string' && options.dataDir ? options.dataDir : (process.env.INVENTORYOPS_DATA_DIR || '');
+  const httpsOnly = options.httpsOnly ?? (process.env.INVENTORYOPS_HTTPS_ONLY === '1');
+  const deploymentMode = (options.deploymentMode ?? process.env.INVENTORYOPS_DEPLOYMENT_MODE ?? 'local').trim().toLowerCase() === 'web' ? 'web' : 'local';
+  const rawAllowedHosts = Array.isArray(options.allowedHosts)
+    ? options.allowedHosts
+    : `${process.env.INVENTORYOPS_ALLOWED_HOSTS ?? ''},${process.env.RENDER_EXTERNAL_HOSTNAME ?? ''}`.split(',');
+  const allowedWebHosts = new Set(
+    rawAllowedHosts.map(h => String(h ?? '').trim().toLowerCase()).filter(h => validRemoteHost(h))
+  );
+  const hstsHeaders = httpsOnly ? { 'Strict-Transport-Security': 'max-age=31536000; includeSubDomains; preload' } : {};
+  const sendResponse = (response, status, value, type = 'text/html; charset=utf-8', headers = {}) =>
+    send(response, status, value, type, { ...hstsHeaders, ...headers });
+  const redirectResponse = (response, url, cookieHeader) =>
+    sendResponse(response, 303, '', 'text/plain; charset=utf-8', { Location: url, ...(cookieHeader ? { 'Set-Cookie': cookieHeader } : {}) });
   const prefsPath = dataDir ? join(dataDir, 'config', 'ui-preferences.json') : '';
   const remote = { enabled: false, host: '', saltHex: '', hashHex: '' };
   const remoteSessions = new Map();
@@ -279,27 +294,36 @@ export function server(db, options = {}) {
     try {
       const authority = '127.0.0.1:' + service.address().port;
       const hostHeader = String(request.headers.host ?? '');
-      const localHost = hostHeader === authority;
+      const hostNoPort = hostHeader.split(':', 1)[0].trim().toLowerCase();
+      const localHost = hostHeader === authority || (deploymentMode === 'web' && (hostNoPort === '127.0.0.1' || hostNoPort === 'localhost'));
+      const webHost = deploymentMode === 'web' && allowedWebHosts.has(hostNoPort);
       const remoteHost = remote.enabled && hostHeader.toLowerCase() === remote.host.toLowerCase() && isLoopback(request.socket.remoteAddress);
 
-      if ((!localHost && !remoteHost) || !request.url.startsWith('/') || request.url.startsWith('//')) {
+      if ((!localHost && !remoteHost && !webHost) || !request.url.startsWith('/') || request.url.startsWith('//')) {
         throw new InputError('Usa la dirección local indicada al iniciar la aplicación.', 400);
       }
 
+      const forwardedHttps = String(request.headers['x-forwarded-proto'] ?? '').split(',')[0].trim().toLowerCase() === 'https';
       isRemote = remoteHost;
-      if (isRemote && String(request.headers['x-forwarded-proto'] ?? '').toLowerCase() !== 'https') {
+      if (isRemote && !forwardedHttps) {
         throw new InputError('El acceso remoto requiere HTTPS a través del túnel configurado.', 403);
       }
 
-      const origin = isRemote ? 'https://' + remote.host : 'http://' + authority;
+      if (httpsOnly && !forwardedHttps && request.url !== '/healthz') {
+        const targetHost = webHost ? hostNoPort : (isRemote ? remote.host : hostHeader);
+        return sendResponse(response, 308, '', 'text/plain; charset=utf-8', { Location: `https://${targetHost}${request.url}` });
+      }
+
+      const useHttpsOrigin = isRemote || httpsOnly || (webHost && forwardedHttps);
+      const origin = isRemote ? 'https://' + remote.host : (webHost ? `${useHttpsOrigin ? 'https' : 'http'}://${hostHeader}` : 'http://' + authority);
       const url = new URL(request.url, origin);
       if (url.origin !== origin) throw new InputError('La dirección de la solicitud no es válida.', 400);
       path = url.pathname;
 
       if (request.method !== 'GET' && request.method !== 'POST') throw new InputError('Método no permitido.', 405);
 
-      // Loopback-only launcher control endpoints (never accessible over remote tunnel).
-      if (!isRemote && controlToken && (path === '/__inventoryops_shutdown' || path === '/__inventoryops_remote')) {
+      // Loopback-only launcher control endpoints (never accessible over remote tunnel or web mode).
+      if (deploymentMode !== 'web' && !isRemote && controlToken && (path === '/__inventoryops_shutdown' || path === '/__inventoryops_remote')) {
         if (request.method !== 'POST') throw new InputError('Método no permitido.', 405);
         if (!isLoopback(request.socket.remoteAddress)) throw new InputError('Acceso denegado.', 403);
         const presented = String(request.headers['x-inventoryops-control-token'] ?? '');
@@ -336,11 +360,11 @@ export function server(db, options = {}) {
       }
 
       if (request.method === 'GET' && path === '/healthz') {
-        if (isRemote) {
-          return send(response, 200, JSON.stringify({ status: 'ok' }), 'application/json; charset=utf-8');
+        if (isRemote || deploymentMode === 'web') {
+          return sendResponse(response, 200, JSON.stringify({ status: 'ok' }), 'application/json; charset=utf-8');
         }
         const health = healthPayload();
-        return send(response, health.dbOk ? 200 : 503, JSON.stringify(health), 'application/json; charset=utf-8');
+        return sendResponse(response, health.dbOk ? 200 : 503, JSON.stringify(health), 'application/json; charset=utf-8');
       }
 
       if (request.method === 'GET' && Object.hasOwn(resources, path)) {
@@ -411,13 +435,13 @@ export function server(db, options = {}) {
       if (request.method === 'GET') {
         if (!user) {
           if (path.startsWith('/api/')) throw new InputError('Se requiere una sesión.', 401);
-          return send(response, 200, login(!one(db, 'SELECT 1 FROM users LIMIT 1')));
+          return sendResponse(response, 200, login(!one(db, 'SELECT 1 FROM users LIMIT 1')));
         }
-        if (path.startsWith('/api/')) return send(response, 200, api(db, path, url), 'application/json; charset=utf-8');
+        if (path.startsWith('/api/')) return sendResponse(response, 200, api(db, path, url), 'application/json; charset=utf-8');
         if (path === '/admin' && user.role !== 'admin') throw new InputError('Solo un administrador puede abrir esta página.', 403);
         const exported = report(db, path, url);
-        if (exported) return send(response, 200, exported[1], 'text/csv; charset=utf-8', { 'Content-Disposition': `attachment; filename="${exported[0]}"` });
-        if (pages.has(path)) return send(response, 200, page(db, user, url, csrf, { systemStatus: path === '/configuracion' ? { ...healthPayload(), authority } : null }));
+        if (exported) return sendResponse(response, 200, exported[1], 'text/csv; charset=utf-8', { 'Content-Disposition': `attachment; filename="${exported[0]}"` });
+        if (pages.has(path)) return sendResponse(response, 200, page(db, user, url, csrf, { systemStatus: path === '/configuracion' ? { ...healthPayload(), authority } : null }));
         throw new InputError('Página no encontrada.', 404);
       }
       if (path === '/setup' || path === '/login') {
@@ -444,13 +468,13 @@ export function server(db, options = {}) {
           run(db, 'DELETE FROM sessions WHERE expires<=? OR token=?', Date.now(), token ? digest(token) : '');
           run(db, 'INSERT INTO sessions(token,user,expires) VALUES(?,?,?)', digest(newToken), id, Date.now() + sessionTime);
         });
-        return redirect(response, '/', cookie(newToken, sessionTime / 1000, isRemote));
+        return redirectResponse(response, '/', cookie(newToken, sessionTime / 1000, isRemote || httpsOnly));
       }
       if (!user || !safeEqual(input.csrf, csrf)) throw new InputError('La sesión del formulario venció. Recarga la página e inicia sesión si es necesario.', 403);
       delete input.csrf;
       if (path === '/logout') {
         run(db, 'DELETE FROM sessions WHERE token=?', digest(token));
-        return redirect(response, '/', cookie('', 0, isRemote));
+        return redirectResponse(response, '/', cookie('', 0, isRemote || httpsOnly));
       }
       action = path.slice(1);
       if (!Object.hasOwn(destination, action)) throw new InputError('Página no encontrada.', 404);
@@ -573,7 +597,8 @@ async function main() {
     if (!nodeInfo.ok) {
       console.warn(`Aviso: InventoryOps está validado para Node.js >=24.22.3 <25 (actual: ${process.version}).`);
     }
-    const port = integer(process.env.INVENTORY_PORT || '4310', 'Puerto', 1, 65535);
+    const port = integer(process.env.PORT || process.env.INVENTORY_PORT || '4310', 'Puerto', 1, 65535);
+    const listenHost = (process.env.INVENTORY_HOST || '127.0.0.1').trim() || '127.0.0.1';
     const controlToken = process.env.INVENTORY_CONTROL_TOKEN || '';
     const db = open(dbFile);
     let closed = false;
@@ -597,7 +622,7 @@ async function main() {
     });
     process.on('SIGINT', shutdown);
     process.on('SIGTERM', shutdown);
-    service.listen(port, '127.0.0.1', () => console.log(`InventoryOps → http://127.0.0.1:${port}`));
+    service.listen(port, listenHost, () => console.log(`InventoryOps → http://${listenHost}:${port}`));
   } else if (command === '--help' && args.length === 0) console.log(usage);
   else throw new InputError(usage);
 }
