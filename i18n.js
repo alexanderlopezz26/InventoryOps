@@ -522,6 +522,14 @@
     'La base no pasó las verificaciones de esquema, integridad o conciliación.': 'The database failed schema, integrity, or reconciliation checks.',
     'La huella del respaldo no coincide.': 'The backup checksum does not match.',
     'Ya existen archivos auxiliares para el destino.': 'Auxiliary files already exist for the destination.',
+    'El acceso de demostración está desactivado.': 'Demo sign-in is disabled.',
+    'La cuenta de demostración está desactivada.': 'The demo account is disabled.',
+    'Entrar como Operador Demo (1 clic)': 'Sign in as Demo Operator (1 click)',
+    'Sandbox público de demostración: los datos se reinician periódicamente. No ingreses información confidencial.': 'Public demo sandbox: data resets periodically. Do not enter confidential information.',
+    'Guía rápida de uso (3 pasos)': 'Quick start guide (3 steps)',
+    'Revisa alertas de existencias y métricas en Resumen o consulta el Catálogo precargado.': 'Review stock alerts and KPIs in Overview or browse the preloaded Catalog.',
+    'Registra entradas, salidas o conteos físicos con libro auditable inmutable.': 'Record receipts, issues, or physical counts in the immutable audit ledger.',
+    'Inspecciona la demanda diaria por SKU en Análisis y simula compras en Planificación.': 'Inspect daily demand per SKU in Analysis and simulate replenishment in Planning.',
   };
 
   const PHRASE_PATTERNS = [
