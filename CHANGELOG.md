@@ -2,6 +2,18 @@
 
 All notable changes to **InventoryOps** are documented in this file. Prebuilt Windows x64 portable archives are published under [GitHub Releases](https://github.com/alexanderlopezz26/InventoryOps/releases).
 
+## v2.0.0 — 2026-12-27
+
+### Added
+- **Stock Traceability (`traceability.mjs`, SQLite schema v2 + automatic lossless v1→v2 migration)**: lot tracking, serial numbers, manufacturing and expiration dates, automatic FEFO/FIFO outbound allocation, expired-lot blocking on normal outbound (while permitting write-offs via `adjust_out`), expiry alerts, and immutable `lot_ledger` and `serial_events` sub-ledgers verified by `backup.mjs`.
+- **Warehouse Operations & Barcode Intelligence (`warehouse.mjs`, `barcode.mjs`)**: structured locations (zone, aisle, rack, position, type, capacity), configurable cycle count policies with overdue detection, order preparation and picking with FEFO/FIFO lot guidance and atomic dispatch, plus a basic local GTIN-8/12/13/14 and GS1-128 AI parser (`/api/v1/parse-barcode`) for HID keyboard-wedge scanners and progressive-enhancement camera support (`BarcodeDetector`, opt-in via `INVENTORYOPS_ALLOW_CAMERA=1`).
+- **Procurement & Multi-Supplier Intelligence (`procurement.mjs`)**: multi-supplier SKU catalog (`supplier_products`) supporting unit prices, ISO currencies, MOQ, pack multiples, lead time, lead-time variability ($\sigma_L$), and order/delivery calendars; receipt discrepancy/rejection tracking; supplier OTIF/fill-rate scorecards; and side-by-side supplier comparison.
+- **Advanced Chronological Demand Forecasting (`forecasting.mjs`)**: strict zero-leakage rolling-origin evaluation comparing Naive, Seasonal Naive (7d), MA28, Croston-SBA, and SES ($\alpha=0.2$) across categories, ADI/CV² demand behavior classes, SKUs, and horizons (7d/14d/28d), with prediction intervals (`P50`/`P80`/`P95`) and combined demand + lead-time variability safety stock ($\sigma_{LT}$).
+- **Multi-Constraint Procurement Optimizer & Replenishment Inbox (`optimization.mjs`)**: optimizes purchases across budget, storage capacity, MOQ, pack multiples, lead time, stockout risk, SKU priority, supplier selection, cost, and service level; compares 4 policies; explains every recommendation; and enforces an explicit human approval workflow (`replenishment_approvals`) so POs are never auto-generated without authorization.
+- **Decoupled Integrations Architecture (`integrations.mjs`)**: repository-adapter-isolated connectors with custom column mapping, dry-run validation, duplicate detection, sync run logging (`integration_runs`), and recovery for CSV, multi-sheet Excel SpreadsheetML (`.xls`), REST API v1, Odoo, ERPNext, and POS sales.
+- **Task-Oriented Control Center & Business Scenario Simulator (`views-ops.mjs`, `simulator.mjs`)**: dedicated operational views (`/reposicion`, `/almacenes`, `/proveedores`, `/pronostico`, `/simulacion`), action-first dashboard strip, and a discrete policy simulator comparing 4 policies on clearly labeled historical or synthetic datasets across 9 business KPIs (stockouts, service level, average inventory, holding cost, purchases, unmet demand, immobilized stock, expired inventory, and committed capital).
+- **Documentation & Tests**: added `docs/SQLITE_CONCURRENCY_AND_SCALING.md` documenting SQLite WAL concurrency limits and a non-destructive centralized scaling path, updated UCI Online Retail multi-model benchmark (`scripts/eval-forecast-uci.mjs`), updated Windows portable build payload, and expanded automated test suite to 43 tests covering integrity, v1→v2 migration, concurrency, and E2E flows.
+
 ## v1.7.1 — 2026-12-26
 
 ### Security

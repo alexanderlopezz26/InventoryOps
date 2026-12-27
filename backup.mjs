@@ -19,7 +19,8 @@ function readOnly(file) {
 }
 
 export function validate(db) {
-  if (one(db,'PRAGMA user_version').user_version !== 1 ||
+  const version = one(db,'PRAGMA user_version').user_version;
+  if ((version !== 1 && version !== 2) ||
       one(db,'PRAGMA integrity_check').integrity_check !== 'ok' ||
       all(db,'PRAGMA foreign_key_check').length ||
       one(db,`SELECT 1 FROM (
@@ -32,6 +33,24 @@ export function validate(db) {
         HAVING COUNT(l.id)<>2 OR SUM(l.delta)<>0 OR MIN(l.delta)>=0 OR COUNT(DISTINCT l.product)<>1
           OR COUNT(DISTINCT l.location)<>2 LIMIT 1`)) {
     throw new Error('La base no pasó las verificaciones de esquema, integridad o conciliación.');
+  }
+  if (version === 2) {
+    if (one(db,`SELECT 1 FROM (
+          SELECT balance, SUM(delta) OVER (PARTITION BY product,location,lot_id ORDER BY id) AS calculated FROM lot_ledger
+        ) WHERE balance<>calculated LIMIT 1`) ||
+        one(db,`SELECT 1 FROM lot_stock_current lsc
+          LEFT JOIN (
+            SELECT ll.product, ll.location, ll.lot_id, ll.balance, ll.id
+            FROM lot_ledger ll
+            JOIN (SELECT MAX(id) AS id FROM lot_ledger GROUP BY product,location,lot_id) latest ON latest.id=ll.id
+          ) ref ON ref.product=lsc.product AND ref.location=lsc.location AND ref.lot_id=lsc.lot_id
+          WHERE ref.id IS NULL OR lsc.balance<>ref.balance OR lsc.version<>ref.id LIMIT 1`) ||
+        one(db,`SELECT 1 FROM (
+          SELECT product, location, SUM(balance) AS lot_total FROM lot_stock_current GROUP BY product,location
+        ) lt LEFT JOIN stock_current sc ON sc.product=lt.product AND sc.location=lt.location
+        WHERE lt.lot_total > COALESCE(sc.balance, 0) LIMIT 1`)) {
+      throw new Error('La base no pasó las verificaciones de esquema, integridad o conciliación de lotes.');
+    }
   }
 }
 

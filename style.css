@@ -304,7 +304,7 @@ button:hover, .primary:hover { background: var(--accent-hover); }
 .panel-title { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; margin-bottom: 0.95rem; }
 .inline, .download-list, .meta-strip, .meta-row { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
 .meta-row { gap: 0.45rem; }
-.table-wrap { width: 100%; overflow-x: auto; border-radius: var(--radius-sm); }
+.table-wrap { position: relative; width: 100%; overflow-x: auto; border-radius: var(--radius-sm); }
 table { width: 100%; border-collapse: collapse; text-align: left; font-size: 0.87rem; }
 th, td { padding: 0.68rem 0.65rem; border-bottom: 1px solid var(--line-subtle); vertical-align: top; }
 thead th { color: var(--muted); background: var(--table-head); font-weight: 640; font-size: 0.8rem; letter-spacing: 0.01em; white-space: nowrap; }
@@ -626,4 +626,122 @@ input:not([type="checkbox"]):focus-visible, select:focus-visible, textarea:focus
     padding-top: 0.55rem;
     gap: 0.55rem;
   }
+}
+
+/* ==========================================================================
+   v2 Control Center Components: Action Cards, Simulation Bars, Code Pills,
+   Camera Scanner Dialog (100% Semantic Design Tokens — Light & Dark WCAG AA)
+   ========================================================================== */
+code {
+  font-family: "Cascadia Code", ui-monospace, Consolas, monospace;
+  font-size: 0.82rem;
+  padding: 0.1rem 0.35rem;
+  border-radius: 0.3rem;
+  background: var(--surface-subtle);
+  border: 1px solid var(--line-subtle);
+  color: var(--ink-strong);
+}
+
+.action-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.85rem;
+}
+.action-card {
+  display: grid;
+  gap: 0.25rem;
+  padding: 0.85rem 1rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  background: var(--surface-subtle);
+  color: var(--ink);
+  text-decoration: none;
+  transition: border-color 140ms ease, background-color 140ms ease, transform 120ms ease;
+}
+.action-card:hover {
+  border-color: var(--accent);
+  background: var(--row-hover);
+  transform: translateY(-1px);
+}
+.action-card strong {
+  font-size: 1.08rem;
+  color: var(--ink-strong);
+  font-variant-numeric: tabular-nums;
+}
+.action-kicker {
+  font-size: 0.74rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--accent-ink);
+}
+
+.sim-bars {
+  display: grid;
+  gap: 0.75rem;
+  margin-top: 1rem;
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--line-subtle);
+}
+.sim-bar-row {
+  display: grid;
+  gap: 0.3rem;
+}
+.sim-bar-label {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+.sim-meter {
+  width: 100%;
+  height: 0.6rem;
+  display: block;
+  appearance: none;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--surface-subtle);
+  border: 1px solid var(--line-subtle);
+}
+.sim-meter::-webkit-meter-bar { background: var(--surface-subtle); border: 0; border-radius: 999px; }
+.sim-meter::-webkit-meter-optimum-value,
+.sim-meter::-webkit-meter-suboptimum-value { background: var(--chart-bar); border-radius: 999px; }
+.sim-meter::-moz-meter-bar { background: var(--chart-bar); border-radius: 999px; }
+.sim-meter.danger::-webkit-meter-optimum-value,
+.sim-meter.danger::-webkit-meter-suboptimum-value { background: var(--chart-deficit); }
+.sim-meter.danger::-moz-meter-bar { background: var(--chart-deficit); }
+.pick-actions { margin-top: 0.9rem; }
+.panel { max-width: 100%; overflow-x: clip; }
+.filters > label { min-width: 0; max-width: 100%; }
+
+.camera-dialog {
+  max-width: min(92vw, 460px);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--ink);
+  padding: 1rem;
+  box-shadow: var(--shadow-md);
+}
+.camera-dialog video {
+  width: 100%;
+  max-height: 280px;
+  border-radius: var(--radius-sm);
+  background: #000;
+  margin-bottom: 0.75rem;
+}
+.camera-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.55);
+}
+
+.scan-bar > .wide {
+  flex: 1 1 100%;
+}
+
+@media (max-width: 1020px) {
+  .action-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 560px) {
+  .action-grid { grid-template-columns: 1fr; }
 }

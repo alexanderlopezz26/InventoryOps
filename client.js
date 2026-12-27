@@ -169,6 +169,7 @@ if (file) {
 for (const bar of document.querySelectorAll('[data-scan-bar]')) {
   const input = bar.querySelector('[data-scan-input]');
   const btn = bar.querySelector('[data-scan-btn]');
+  const camBtn = bar.querySelector('[data-camera-scan-btn]');
   const status = bar.querySelector('[data-scan-status]');
   const panel = bar.closest('section') ?? document;
   const form = panel.querySelector('form[data-movement], form.filters');
@@ -180,20 +181,37 @@ for (const bar of document.querySelectorAll('[data-scan-bar]')) {
     if (!q) return;
     status.textContent = tr('scan.searching', 'Buscando…');
     try {
-      const params = new URLSearchParams({ q, limit: '5' });
+      const params = new URLSearchParams({ code: q });
       if (locationSelect?.value) params.set('location', locationSelect.value);
-      const res = await fetch('/api/v1/lookup?' + params, { credentials: 'same-origin' });
+      const res = await fetch('/api/v1/parse-barcode?' + params, { credentials: 'same-origin' });
       if (!res.ok) throw new Error('HTTP ' + res.status);
       const payload = await res.json();
+      const parsed = payload.parsed || {};
       const first = payload.data?.[0];
+
+      // Auto-populate GS1-128 extracted lot, expiry, mfg date, serial, and quantity when present
+      if (parsed.lotCode && form.elements.lot_code) form.elements.lot_code.value = parsed.lotCode;
+      if (parsed.mfgDate && form.elements.mfg_date) form.elements.mfg_date.value = parsed.mfgDate;
+      if (parsed.expiryDate && form.elements.expiry_date) form.elements.expiry_date.value = parsed.expiryDate;
+      if (parsed.serialCode && form.elements.serial_codes) form.elements.serial_codes.value = parsed.serialCode;
+      if (parsed.quantity && form.elements.quantity && !form.elements.quantity.value) form.elements.quantity.value = String(parsed.quantity);
+
       if (!first) {
-        status.textContent = tr('scan.no_match', 'Sin coincidencias.');
+        status.textContent = parsed.format === 'gs1-128'
+          ? `${tr('scan.no_match', 'Sin coincidencias.')} (GS1-128: ${[parsed.lotCode && 'Lote ' + parsed.lotCode, parsed.expiryDate && 'Vence ' + parsed.expiryDate].filter(Boolean).join(', ')})`
+          : tr('scan.no_match', 'Sin coincidencias.');
         return;
       }
       productSelect.value = String(first.id);
       const qty = first.balance / (payload.quantityScale || 1000);
       const extra = payload.data.length > 1 && !payload.exact ? ` (+${payload.data.length - 1})` : '';
-      status.textContent = `${first.sku} · ${first.name} · ${tr('scan.balance', 'Saldo:')} ${qty} ${first.unit}${extra}`;
+      const gs1Tags = [
+        parsed.format === 'gs1-128' ? 'GS1-128' : null,
+        parsed.lotCode ? `Lote ${parsed.lotCode}` : null,
+        parsed.expiryDate ? `Vence ${parsed.expiryDate}` : null,
+        parsed.serialCode ? `Serie ${parsed.serialCode}` : null
+      ].filter(Boolean).join(' · ');
+      status.textContent = `${first.sku} · ${first.name} · ${tr('scan.balance', 'Saldo:')} ${qty} ${first.unit}${extra}${gs1Tags ? ' · ' + gs1Tags : ''}`;
       if (form.elements.quantity) {
         form.elements.quantity.focus();
       } else {
@@ -210,7 +228,74 @@ for (const bar of document.querySelectorAll('[data-scan-bar]')) {
       lookup();
     }
   });
+
+  // Progressive-enhancement camera barcode capture via native BarcodeDetector API (when allowed & supported).
+  if (camBtn && typeof window.BarcodeDetector === 'function' && navigator.mediaDevices?.getUserMedia) {
+    camBtn.hidden = false;
+    camBtn.addEventListener('click', async () => {
+      let stream = null;
+      const dialog = document.createElement('dialog');
+      dialog.className = 'camera-dialog';
+      const video = document.createElement('video');
+      video.playsInline = true;
+      video.muted = true;
+      const closeBtn = document.createElement('button');
+      closeBtn.type = 'button';
+      closeBtn.className = 'secondary';
+      closeBtn.textContent = tr('camera.close', 'Cerrar cámara');
+      const hint = document.createElement('p');
+      hint.className = 'muted note';
+      hint.textContent = tr('camera.hint', 'Apunta al código de barras GTIN o GS1-128…');
+      dialog.append(hint, video, closeBtn);
+      document.body.append(dialog);
+      const stop = () => {
+        if (stream) stream.getTracks().forEach(t => t.stop());
+        dialog.close();
+        dialog.remove();
+      };
+      closeBtn.addEventListener('click', stop);
+      dialog.addEventListener('cancel', stop);
+      dialog.showModal();
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+        video.srcObject = stream;
+        await video.play();
+        const detector = new window.BarcodeDetector({ formats: ['code_128', 'ean_13', 'ean_8', 'upc_a', 'qr_code', 'data_matrix'] });
+        const scanFrame = async () => {
+          if (!dialog.open) return;
+          try {
+            const codes = await detector.detect(video);
+            if (codes.length && codes[0].rawValue) {
+              input.value = codes[0].rawValue;
+              stop();
+              lookup();
+              return;
+            }
+          } catch {}
+          requestAnimationFrame(scanFrame);
+        };
+        requestAnimationFrame(scanFrame);
+      } catch {
+        stop();
+        status.textContent = tr('camera.blocked', 'Cámara no disponible o bloqueada por política. Usa un lector HID de teclado.');
+      }
+    });
+  }
 }
+
+// Sync aria-invalid with native :user-invalid for screen reader accessibility (Modern Web Guidance).
+(() => {
+  const syncAria = el => {
+    if (!el?.matches?.('input, select, textarea')) return;
+    el.setAttribute('aria-invalid', el.matches(':user-invalid') ? 'true' : 'false');
+  };
+  document.querySelectorAll('input, select, textarea').forEach(el => {
+    if (!el.hasAttribute('aria-invalid')) el.setAttribute('aria-invalid', 'false');
+  });
+  document.addEventListener('blur', ev => syncAria(ev.target), true);
+  document.addEventListener('change', ev => syncAria(ev.target), true);
+  document.addEventListener('invalid', ev => syncAria(ev.target), true);
+})();
 
 document.querySelector('[role="alert"][tabindex="-1"]')?.focus();
 

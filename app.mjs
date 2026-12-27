@@ -4,24 +4,59 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { gzipSync } from 'node:zlib';
-import { all, one, run, open, transaction, mutate, credentials, checkPassword, key, digest, now, str, integer, InputError } from './inventory.mjs';
-import { analyze, csv, historyRows, historyScope, importHeader, importProducts, lookupProducts, stockCSV } from './reports.mjs';
+import { all, one, run, open, transaction, mutate, credentials, checkPassword, key, digest, now, str, integer, InputError, SCHEMA_VERSION } from './inventory.mjs';
+import { analyze, csv, historyRows, historyScope, importHeader, importProducts, locationsQuery, lookupProducts, productsQuery, stockCSV, stockRows } from './reports.mjs';
 import { seedDemo } from './demo.mjs';
 import { errorPage, login, page, remoteGate } from './views.mjs';
 import { makeBackup, restore, verifyBackup } from './backup.mjs';
+import { expiringLotsReport, lotStockRows } from './traceability.mjs';
+import { resolveScannedBarcode } from './warehouse.mjs';
+import { supplierScorecards } from './procurement.mjs';
+import { evaluatePortfolioForecasts } from './forecasting.mjs';
+import { optimizeProcurement } from './optimization.mjs';
+import { buildSimulationDataset, runPolicySimulation } from './simulator.mjs';
+import {
+  buildExcelWorkbookXml, createSqliteIntegrationAdapter, executeIntegrationImport,
+  exportErpNextBundle, exportOdooBundle, exportOrdersCsv
+} from './integrations.mjs';
 
 const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
-const pages = new Set(['/', '/catalogo', '/existencias', '/movimientos', '/compras', '/conteos', '/analisis', '/planificacion', '/datos', '/configuracion', '/admin']);
+const pages = new Set([
+  '/', '/catalogo', '/existencias', '/reposicion', '/movimientos', '/compras',
+  '/almacenes', '/proveedores', '/conteos', '/pronostico', '/simulacion',
+  '/analisis', '/planificacion', '/datos', '/configuracion', '/admin'
+]);
 const destination = {
-  master: '/catalogo', product: '/catalogo', move: '/movimientos', 'batch-count': '/conteos', order: '/compras', receive: '/compras',
-  close: '/compras', import: '/datos', user: '/admin', 'user-status': '/admin', 'user-password': '/admin'
+  master: '/catalogo', product: '/catalogo', move: '/movimientos', 'batch-count': '/conteos',
+  order: '/compras', receive: '/compras', close: '/compras', import: '/datos',
+  user: '/admin', 'user-status': '/admin', 'user-password': '/admin',
+  'supplier-product': '/proveedores', 'cycle-policy': '/conteos',
+  'pick-create': '/almacenes', 'pick-update': '/almacenes', 'pick-dispatch': '/almacenes', 'pick-cancel': '/almacenes',
+  'approval-create': '/reposicion', 'approval-decide': '/reposicion',
+  'integration-profile': '/datos', 'integration-run': '/datos'
 };
 const formFields = {
-  master: 'kind id name warehouse lead', product: 'id sku name category unit supplier barcode cost minimum',
-  move: 'kind product location destination quantity note version', 'batch-count': 'location note counts',
-  order: 'supplier location due note lines',
-  receive: 'line quantity note order', close: 'id note', import: 'csv confirm',
-  user: 'name role password', 'user-status': 'id active', 'user-password': 'id password'
+  master: 'kind id name warehouse lead lead_std_days currency order_days delivery_days payment_terms contact_note zone aisle rack position location_type capacity',
+  product: 'id sku name category unit supplier barcode cost minimum tracking_mode allocation_policy shelf_life_days priority service_level storage_units',
+  move: 'kind product location destination quantity note version lot_code lot_id mfg_date expiry_date serial_codes allow_expired',
+  'batch-count': 'location note counts',
+  order: 'supplier location due note currency lines',
+  receive: 'line quantity note order lot_code mfg_date expiry_date serial_codes rejected discrepancy_note',
+  close: 'id note',
+  import: 'csv confirm',
+  user: 'name role password',
+  'user-status': 'id active',
+  'user-password': 'id password',
+  'supplier-product': 'supplier_id product_id supplier_sku unit_price currency moq pack_multiple lead_days lead_std_days preferred active',
+  'cycle-policy': 'id name scope_type scope_value frequency_days active',
+  'pick-create': 'reference location priority note lines',
+  'pick-update': 'id line picked lot_id',
+  'pick-dispatch': 'id note',
+  'pick-cancel': 'id note',
+  'approval-create': 'product supplier location quantity unit_cost currency order_date due_date reason constraints_json policy',
+  'approval-decide': 'id decision note',
+  'integration-profile': 'id name connector_type direction mapping_json config_json active',
+  'integration-run': 'profile_id connector_type mode dry_run mapping_json payload'
 };
 const makeAsset = (type, file) => {
   const raw = readFileSync(new URL(file, import.meta.url));
@@ -112,7 +147,6 @@ async function readRawBody(request, maxBytes = bodyLimit) {
   if (Number(request.headers['content-length']) > maxBytes) throw new InputError('La solicitud supera el tamaño permitido.', 413);
   const chunks = [];
   let size = 0;
-  // Keep the socket available for an HTTP error when the bound is reached.
   for await (const chunk of request.iterator({ destroyOnReturn: false })) {
     size += chunk.length;
     if (size > maxBytes) {
@@ -155,20 +189,80 @@ async function payload(request) {
   return result;
 }
 
+function fetchOrdersJoined(db) {
+  return all(db, `SELECT o.*, s.name AS supplier_name, p.place
+    FROM orders o JOIN suppliers s ON s.id=o.supplier JOIN (${locationsQuery}) p ON p.id=o.location
+    ORDER BY o.id DESC`);
+}
+
 function report(db, path, url) {
-  if (path === '/export/stock') return ['existencias.csv', stockCSV(db)];
-  if (path === '/export/template') return ['productos.csv', csv([importHeader])];
+  if (path === '/export/stock') return ['existencias.csv', stockCSV(db), 'text/csv; charset=utf-8'];
+  if (path === '/export/template') return ['productos.csv', csv([importHeader]), 'text/csv; charset=utf-8'];
   if (path === '/export/history') return ['movimientos.csv', csv([
     ['operación', 'fecha_utc', 'tipo', 'sku', 'ubicación', 'delta', 'saldo', 'conteo', 'usuario', 'referencia', 'orden'],
     ...historyRows(db, historyScope(url.searchParams)).map(row => [row.operation, row.at, row.action, row.sku, row.place,
       row.delta / 1000, row.balance / 1000, row.counted == null ? '' : row.counted / 1000, row.actor, row.note, row.order_id])
-  ])];
+  ]), 'text/csv; charset=utf-8'];
   if (path === '/export/analysis') return ['analisis.csv', csv([
     ['sku', 'producto', 'unidad', 'abc', 'días', 'demanda', 'saldo', 'pendiente', 'vencido', 'a_tiempo', 'seguridad', 'reorden', 'rotación', 'sugerido', 'riesgo', 'bajo', 'exceso', 'rotación_baja', 'sin_rotación'],
     ...analyze(db, Number(url.searchParams.get('location')) || 0).map(row => [row.sku, row.name, row.unit, row.abc, row.days, row.demand / 1000, row.stock / 1000,
       row.pending / 1000, row.overdue / 1000, row.timely / 1000, row.safety == null ? '' : row.safety / 1000, row.reorder / 1000, row.turnover, row.suggestion / 1000,
       row.risk, row.low, row.excess, row.slow, row.stagnant])
-  ])];
+  ]), 'text/csv; charset=utf-8'];
+  if (path === '/export/orders') {
+    return ['ordenes.csv', exportOrdersCsv(fetchOrdersJoined(db)), 'text/csv; charset=utf-8'];
+  }
+  if (path === '/export/excel') {
+    const stock = stockRows(db);
+    const moves = historyRows(db, new URLSearchParams()).slice(0, 500);
+    const orders = fetchOrdersJoined(db);
+    const xml = buildExcelWorkbookXml([
+      { name: 'Existencias', headers: ['SKU', 'Producto', 'Ubicación', 'Unidad', 'Saldo'], rows: stock.map(r => [r.sku, r.name, r.place, r.unit, r.balance / 1000]) },
+      { name: 'Movimientos', headers: ['Op', 'Fecha UTC', 'Tipo', 'SKU', 'Ubicación', 'Cambio', 'Saldo', 'Usuario', 'Referencia'], rows: moves.map(r => [r.operation, r.at, r.action, r.sku, r.place, r.delta / 1000, r.balance / 1000, r.actor, r.note]) },
+      { name: 'Ordenes', headers: ['Orden', 'Proveedor', 'Destino', 'Esperada', 'Moneda', 'Estado', 'Referencia'], rows: orders.map(o => [`OC-${o.id}`, o.supplier_name, o.place, o.due, o.currency || 'MXN', o.closed ? 'Cerrada' : 'Abierta', o.note]) }
+    ]);
+    return ['inventoryops-reporte.xls', xml, 'application/vnd.ms-excel; charset=utf-8'];
+  }
+  if (path === '/export/odoo') {
+    const bundle = exportOdooBundle({
+      products: all(db, productsQuery + ' ORDER BY sku'),
+      stock: stockRows(db),
+      orders: fetchOrdersJoined(db),
+      movements: historyRows(db, new URLSearchParams()).slice(0, 200)
+    });
+    return ['inventoryops-odoo.json', JSON.stringify(bundle, null, 2), 'application/json; charset=utf-8'];
+  }
+  if (path === '/export/erpnext') {
+    const bundle = exportErpNextBundle({
+      products: all(db, productsQuery + ' ORDER BY sku'),
+      stock: stockRows(db),
+      orders: fetchOrdersJoined(db),
+      movements: historyRows(db, new URLSearchParams()).slice(0, 200)
+    });
+    return ['inventoryops-erpnext.json', JSON.stringify(bundle, null, 2), 'application/json; charset=utf-8'];
+  }
+  if (path === '/export/simulation') {
+    const dataset = buildSimulationDataset(db, {
+      source: url.searchParams.get('source') === 'synthetic' ? 'synthetic' : 'historical',
+      location: Number(url.searchParams.get('location')) || 0,
+      days: Number(url.searchParams.get('days')) || 45,
+      scenarioPreset: url.searchParams.get('preset') || 'normal',
+      seed: Number(url.searchParams.get('seed')) || 2026
+    });
+    const sim = runPolicySimulation(dataset, {
+      holdingRateAnnualPct: Number(url.searchParams.get('holding')) || 20,
+      serviceLevelTarget: Number(url.searchParams.get('service')) || 0.95
+    });
+    return ['simulacion-politicas.csv', csv([
+      ['fuente', 'politica', 'nivel_servicio_pct', 'dias_stockout', 'eventos_stockout', 'inv_promedio_u', 'inv_promedio_valor', 'coste_almacen', 'ordenes', 'compras_valor', 'demanda_no_atendida_u', 'inmovilizado_u', 'vencido_u', 'capital_comprometido'],
+      ...sim.policies.map(p => [
+        sim.sourceLabel, p.label, p.fillRatePct, p.stockoutDays, p.stockoutEvents,
+        p.avgInventoryUnits / 1000, p.avgInventoryValueCents / 100, p.holdingCostCents / 100,
+        p.orderCount, p.purchaseCostCents / 100, p.unmetDemandUnits / 1000,
+        p.immobilizedUnits / 1000, p.expiredUnits / 1000, p.committedCapitalCents / 100
+      ])
+    ]), 'text/csv; charset=utf-8'];
+  }
 }
 
 function api(db, path, url) {
@@ -197,14 +291,62 @@ function api(db, path, url) {
     const found = lookupProducts(db, q, location, limit);
     return JSON.stringify({ quantityScale: 1000, costScale: 100, exact: found.exact, data: found.data });
   }
+  if (path === '/api/v1/parse-barcode') {
+    const code = str(url.searchParams.get('code') ?? url.searchParams.get('q'), 'Código', 160);
+    const location = url.searchParams.get('location') ? integer(url.searchParams.get('location'), 'Ubicación', 0) : 0;
+    const resolved = resolveScannedBarcode(db, code, location, 5);
+    return JSON.stringify({ quantityScale: 1000, costScale: 100, ...resolved });
+  }
+  if (path === '/api/v1/lots') {
+    const product = url.searchParams.get('product') ? integer(url.searchParams.get('product'), 'Producto', 0) : 0;
+    const location = url.searchParams.get('location') ? integer(url.searchParams.get('location'), 'Ubicación', 0) : 0;
+    return JSON.stringify({ quantityScale: 1000, data: lotStockRows(db, { product, location }) });
+  }
+  if (path === '/api/v1/expiring') {
+    const daysAhead = url.searchParams.get('days') ? integer(url.searchParams.get('days'), 'Días', 1, 365) : 30;
+    const location = url.searchParams.get('location') ? integer(url.searchParams.get('location'), 'Ubicación', 0) : 0;
+    return JSON.stringify({ quantityScale: 1000, costScale: 100, data: expiringLotsReport(db, { daysAhead, location }) });
+  }
+  if (path === '/api/v1/suppliers') {
+    return JSON.stringify({ quantityScale: 1000, costScale: 100, data: supplierScorecards(db) });
+  }
+  if (path === '/api/v1/replenishment') {
+    const location = url.searchParams.get('location') ? integer(url.searchParams.get('location'), 'Ubicación', 0) : 0;
+    const policy = url.searchParams.get('policy') || 'risk_first';
+    const opt = optimizeProcurement(db, { location, policy });
+    return JSON.stringify({
+      quantityScale: 1000, costScale: 100,
+      policy: opt.policy,
+      selectedCount: opt.selectedCount,
+      totalCostCents: Number(opt.totalCostCents),
+      recommendations: opt.recommendations.map(r => ({ ...r, totalCostCents: Number(r.totalCostCents) }))
+    });
+  }
+  if (path === '/api/v1/forecast') {
+    const location = url.searchParams.get('location') ? integer(url.searchParams.get('location'), 'Ubicación', 0) : 0;
+    const horizon = url.searchParams.get('horizon') ? integer(url.searchParams.get('horizon'), 'Horizonte', 1, 60) : 7;
+    return JSON.stringify({ quantityScale: 1000, ...evaluatePortfolioForecasts(db, { location, horizon }) });
+  }
+  if (path === '/api/v1/simulation') {
+    const dataset = buildSimulationDataset(db, {
+      source: url.searchParams.get('source') === 'synthetic' ? 'synthetic' : 'historical',
+      location: url.searchParams.get('location') ? integer(url.searchParams.get('location'), 'Ubicación', 0) : 0,
+      days: url.searchParams.get('days') ? integer(url.searchParams.get('days'), 'Días', 14, 90) : 45,
+      scenarioPreset: url.searchParams.get('preset') || 'normal',
+      seed: url.searchParams.get('seed') ? integer(url.searchParams.get('seed'), 'Semilla', 1, 999999) : 2026
+    });
+    return JSON.stringify({ quantityScale: 1000, costScale: 100, ...runPolicySimulation(dataset) });
+  }
   const limit = url.searchParams.has('limit') ? integer(url.searchParams.get('limit'), 'Límite', 1, 200) : 100;
   const after = url.searchParams.has('after') ? integer(url.searchParams.get('after'), 'Cursor', 0, Number.MAX_SAFE_INTEGER) : 0;
   const queries = {
-    '/api/v1/products': 'SELECT id,sku,name,category,unit,supplier,barcode,cost,minimum FROM products WHERE id>? ORDER BY id LIMIT ?',
+    '/api/v1/products': 'SELECT id,sku,name,category,unit,supplier,barcode,cost,minimum,tracking_mode,allocation_policy,priority,service_level FROM products WHERE id>? ORDER BY id LIMIT ?',
     '/api/v1/stock': `SELECT s.version AS id,s.product,s.location,s.balance,p.sku,u.name AS unit,w.name AS warehouse,l.name AS location_name
       FROM stock s JOIN products p ON p.id=s.product JOIN units u ON u.id=p.unit JOIN locations l ON l.id=s.location
       JOIN warehouses w ON w.id=l.warehouse WHERE s.version>? ORDER BY s.version LIMIT ?`,
-    '/api/v1/movements': 'SELECT id,operation,at,action,sku,product,place,location,delta,balance,prior,counted,order_id FROM history WHERE id>? ORDER BY id LIMIT ?'
+    '/api/v1/movements': 'SELECT id,operation,at,action,sku,product,place,location,delta,balance,prior,counted,order_id FROM history WHERE id>? ORDER BY id LIMIT ?',
+    '/api/v1/orders': `SELECT o.id,o.supplier,s.name AS supplier_name,o.location,o.created,o.due,o.currency,o.closed,o.note
+      FROM orders o JOIN suppliers s ON s.id=o.supplier WHERE o.id>? ORDER BY o.id LIMIT ?`
   };
   if (!Object.hasOwn(queries, path)) throw new InputError('Ruta no encontrada.', 404);
   const results = all(db, queries[path], after, limit + 1);
@@ -219,6 +361,7 @@ export function server(db, options = {}) {
   const dataDir = typeof options.dataDir === 'string' && options.dataDir ? options.dataDir : (process.env.INVENTORYOPS_DATA_DIR || '');
   const httpsOnly = options.httpsOnly ?? (process.env.INVENTORYOPS_HTTPS_ONLY === '1');
   const demoMode = options.demoMode ?? (process.env.INVENTORYOPS_DEMO_MODE === '1');
+  const allowCamera = options.allowCamera ?? (process.env.INVENTORYOPS_ALLOW_CAMERA === '1');
   const deploymentMode = (options.deploymentMode ?? process.env.INVENTORYOPS_DEPLOYMENT_MODE ?? 'local').trim().toLowerCase() === 'web' ? 'web' : 'local';
   const rawAllowedHosts = Array.isArray(options.allowedHosts)
     ? options.allowedHosts
@@ -227,8 +370,9 @@ export function server(db, options = {}) {
     rawAllowedHosts.map(h => String(h ?? '').trim().toLowerCase()).filter(h => validRemoteHost(h))
   );
   const hstsHeaders = httpsOnly ? { 'Strict-Transport-Security': 'max-age=31536000; includeSubDomains; preload' } : {};
+  const extraPolicyHeaders = allowCamera ? { 'Permissions-Policy': 'camera=(self), microphone=(), geolocation=()' } : {};
   const sendResponse = (response, status, value, type = 'text/html; charset=utf-8', headers = {}, request = null) =>
-    send(response, status, value, type, { ...hstsHeaders, ...headers }, request);
+    send(response, status, value, type, { ...extraPolicyHeaders, ...hstsHeaders, ...headers }, request);
   const redirectResponse = (response, url, cookieHeader) =>
     sendResponse(response, 303, '', 'text/plain; charset=utf-8', { Location: url, ...(cookieHeader ? { 'Set-Cookie': cookieHeader } : {}) });
   const prefsPath = dataDir ? join(dataDir, 'config', 'ui-preferences.json') : '';
@@ -303,7 +447,7 @@ export function server(db, options = {}) {
     try {
       schemaVersion = one(db, 'PRAGMA user_version').user_version;
       usersConfigured = Boolean(one(db, 'SELECT 1 FROM users LIMIT 1'));
-      dbOk = schemaVersion === 1;
+      dbOk = schemaVersion === SCHEMA_VERSION;
     } catch {}
     const nodeInfo = checkNode24();
     return {
@@ -354,7 +498,6 @@ export function server(db, options = {}) {
 
       if (request.method !== 'GET' && request.method !== 'POST') throw new InputError('Método no permitido.', 405);
 
-      // Loopback-only launcher control endpoints (never accessible over remote tunnel or web mode).
       if (deploymentMode !== 'web' && !isRemote && controlToken && (path === '/__inventoryops_shutdown' || path === '/__inventoryops_remote')) {
         if (request.method !== 'POST') throw new InputError('Método no permitido.', 405);
         if (!isLoopback(request.socket.remoteAddress)) throw new InputError('Acceso denegado.', 403);
@@ -434,7 +577,6 @@ export function server(db, options = {}) {
       }
       if (request.method === 'POST') input = await payload(request);
 
-      // Remote access 256-bit cryptographic gate (in addition to normal InventoryOps login).
       if (isRemote && !hasValidRemoteSession(request)) {
         if (request.method === 'POST' && path === '/remote-auth') {
           const clearAttempts = attempt(request, 'remote_auth', true);
@@ -472,7 +614,7 @@ export function server(db, options = {}) {
         if (path.startsWith('/api/')) return sendResponse(response, 200, api(db, path, url), 'application/json; charset=utf-8', {}, request);
         if (path === '/admin' && user.role !== 'admin') throw new InputError('Solo un administrador puede abrir esta página.', 403);
         const exported = report(db, path, url);
-        if (exported) return sendResponse(response, 200, exported[1], 'text/csv; charset=utf-8', { 'Content-Disposition': `attachment; filename="${exported[0]}"` }, request);
+        if (exported) return sendResponse(response, 200, exported[1], exported[2] || 'text/csv; charset=utf-8', { 'Content-Disposition': `attachment; filename="${exported[0]}"` }, request);
         if (pages.has(path)) return sendResponse(response, 200, page(db, user, url, csrf, { systemStatus: path === '/configuracion' ? { ...healthPayload(), authority } : null }), 'text/html; charset=utf-8', {}, request);
         throw new InputError('Página no encontrada.', 404);
       }
@@ -540,6 +682,29 @@ export function server(db, options = {}) {
       const permitted = new Set(['request', ...formFields[action].split(' ')]);
       input = Object.fromEntries(Object.entries(input).filter(([field]) => permitted.has(field)));
       let result;
+      if (action === 'integration-run') {
+        if (user.role === 'reader') throw new InputError('Tu rol no permite ejecutar integraciones.', 403);
+        const mode = input.mode === 'catalog' ? 'catalog' : 'pos_sales';
+        if (mode === 'catalog' && user.role !== 'admin') throw new InputError('Solo un administrador puede importar catálogos externos.', 403);
+        let mapping = {};
+        if (input.mapping_json?.trim()) {
+          try { mapping = JSON.parse(input.mapping_json); }
+          catch { throw new InputError('El mapeo JSON de columnas no es válido.'); }
+        }
+        const adapter = createSqliteIntegrationAdapter(db, { all, one, run, mutate });
+        const integrationResult = executeIntegrationImport(adapter, user, {
+          profileId: input.profile_id ? Number(input.profile_id) : null,
+          connectorType: input.connector_type || 'csv',
+          mode,
+          rawPayload: input.payload || '',
+          mapping,
+          dryRun: input.dry_run !== '0'
+        });
+        return send(response, 200, page(db, user, new URL('/datos', origin), csrf, {
+          integrationResult,
+          integrationValues: input
+        }));
+      }
       if (action === 'import') {
         if (user.role !== 'admin') throw new InputError('Solo un administrador puede importar productos.', 403);
         if (!input.csv || Buffer.byteLength(input.csv) > 175000) throw new InputError('Carga un CSV de hasta 175 KB.');
@@ -569,11 +734,14 @@ export function server(db, options = {}) {
         const order = action === 'close' ? result.id : one(db, 'SELECT order_id FROM order_lines WHERE id=?', result.id).order_id;
         query.set('orden', order);
       }
+      if (['pick-create', 'pick-update', 'pick-dispatch', 'pick-cancel'].includes(action)) {
+        query.set('pedido', result.id);
+      }
       if (target === '/conteos') {
         if (action === 'batch-count') {
           query.set('modo', 'lote');
           query.set('location', input.location);
-        } else {
+        } else if (action === 'move') {
           query.set('product', input.product);
           query.set('location', input.location);
         }
@@ -621,7 +789,7 @@ function runDiagnostics(dbFile) {
     const products = one(db, 'SELECT COUNT(*) AS count FROM products').count;
     const movements = one(db, 'SELECT COUNT(*) AS count FROM ledger').count;
     return {
-      ok: integrity === 'ok' && schemaVersion === 1,
+      ok: integrity === 'ok' && schemaVersion === SCHEMA_VERSION,
       app: 'InventoryOps',
       version: pkg.version,
       node: process.version,

@@ -1,4 +1,4 @@
-# InventoryOps — Local-First Inventory Ledger, Cycle Counting & Replenishment Planning
+# InventoryOps — Local-First Inventory Operations & Procurement Intelligence
 
 [![InventoryOps CI](https://github.com/alexanderlopezz26/InventoryOps/actions/workflows/ci.yml/badge.svg)](https://github.com/alexanderlopezz26/InventoryOps/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/alexanderlopezz26/InventoryOps)](https://github.com/alexanderlopezz26/InventoryOps/releases/latest)
@@ -8,21 +8,23 @@
 
 **Idioma / Language:** [Español](README.md) · [English](README.en.md)
 
-**InventoryOps** is a zero-dependency, local-first application built with **Node.js 24 LTS** and built-in **`node:sqlite`** to manage stock via an immutable ledger, reconcile warehouses, simulate replenishment scenarios, and optimize joint purchase orders under budget constraints. It ships with **full ES / EN internationalization**, SHA-256 verified backups, and a self-contained Windows x64 portable package.
+**InventoryOps** is a zero-dependency, local-first inventory operations and procurement intelligence platform built on **Node.js 24 LTS** and embedded **`node:sqlite`**. It is purpose-built for small warehouses, distributors, and independent operations that need traceable stock control, immutable ledger integrity, and smarter purchasing decisions without adopting a heavyweight ERP or mandatory cloud stack.
 
 ---
 
-## Key Capabilities
+## Key Capabilities (v2.0)
 
 | Module | Description |
 | --- | --- |
-| **Immutable Stock Ledger** | Receipts, issues, adjustments, returns, and atomic transfers (`BEGIN IMMEDIATE`) in SQLite WAL with 3-decimal quantities and 2-decimal reference costs. |
-| **Purchase Orders & Partial Receipts** | Multi-line purchase orders with partial deliveries keyed by unique delivery references and documented cancellation of remaining open balances. |
-| **Version-Guarded Cycle Counting** | Physical warehouse/location reconciliation that detects concurrent stock movements and records audited variances. |
-| **Analytics & Scenario Planning** | ABC classification, inventory turnover, safety stock, reorder point, `MA28` vs `Croston-SBA` forecast selection, demand (0–300%) and lead-time delay simulation, and exact joint-purchase budget optimization (2–12 SKUs). |
-| **CSV Import & Fast Barcode Lookup** | Idempotent preview-and-confirm CSV imports (up to 1,000 products / 175 KB), HID barcode/SKU lookup (`GET /api/v1/lookup`), and formula-injection-safe CSV exports. |
-| **Security, Roles & Backups** | Role-based access (`Admin`, `Operator`, `Viewer`), `scrypt` password hashing, CSRF tokens, strict CSP, and SHA-256 verified `backup`, `verify-backup`, and `restore` commands. |
-| **Windows x64 Portable Build (ES / EN)** | Self-contained `InventoryOps-Portable-Windows-x64.zip` bundling Node.js 24.24.0 and a native WebView2 system-tray launcher (`InventoryOps.exe`). No installer or external runtime required. |
+| **Immutable Ledger & Traceability (v2)** | Atomic receipts, issues, returns, adjustments, and transfers (`BEGIN IMMEDIATE`) in SQLite WAL with **lots**, **serial numbers**, **manufacturing & expiration dates**, automatic **FEFO / FIFO** allocation, expiry alerts, and immutable sub-ledgers (`lot_ledger`, `serial_events`) linked to `operations` and `ledger`. Balances can never be edited without auditable movements. |
+| **Physical Warehouse Operations** | Structured locations with **zone, aisle, rack, position, type, and capacity** (`/almacenes`), **configurable cycle count policies** (ABC, category, location) with overdue tracking (`/conteos`), and **order picking / preparation** with FEFO/FIFO lot guidance and atomic dispatch. |
+| **HID Barcode, GTIN & GS1-128** | Native keyboard-wedge (HID) scanner support with a local **GTIN-8/12/13/14** (Modulo-10 check digit) and **GS1-128** AI parser for `(01)`, `(10)`, `(11)`, `(17)`, `(21)`, `(30)` (`/api/v1/parse-barcode`), auto-filling SKU, lot, expiry, and serial; progressive-enhancement camera scanning via native `BarcodeDetector` behind opt-in `INVENTORYOPS_ALLOW_CAMERA=1`. *(Basic local parser — not GS1-certified).* |
+| **Procurement & Suppliers** | Supplier directory and scorecards (`/proveedores`), multi-supplier SKU catalog (`supplier_products`) with **prices, currencies, MOQ, pack multiples, lead times, lead-time variability ($\sigma_L$), and supply calendars**, fulfillment history (OTIF %, fill rate %, receipt rejections/discrepancies), and **side-by-side supplier comparison**. |
+| **Advanced Demand Forecasting** | Strictly chronological, zero-leakage rolling-origin evaluation (`/pronostico`) comparing **Naive**, **Seasonal Naive (7d)**, **MA28**, **Croston-SBA**, and **SES ($\alpha=0.2$)** by category, **ADI / CV²** demand behavior (*smooth, erratic, intermittent, lumpy*), SKU, and horizon (7d/14d/28d), incorporating prediction intervals (`P50`/`P80`/`P95`) and lead-time variability ($\sigma_{LT}$). |
+| **Optimized Procurement & Approval Inbox** | Multi-constraint optimizer (`/reposicion`) balancing **budget, MOQ, pack multiples, storage capacity, lead time, stockout risk, SKU priority, supplier selection, cost, and target service level**. Compares 4 policies and explains *how much, from whom, when, total cost, risk resolved, and binding constraints*. **Never auto-creates or transmits orders without explicit user authorization** in the approval inbox. |
+| **Business Scenario Simulator** | Discrete day-by-day policy simulator (`/simulacion`) running on clearly labeled **real historical ledger demand** or **deterministic synthetic demand/supply scenarios**, measuring **stockouts, service level, average inventory, holding cost, purchases, unmet demand, immobilized stock, expired inventory, and committed capital** vs baseline policies. |
+| **Decoupled Integrations** | Database-agnostic source & destination architecture (`/datos`): configurable column mapping, dry-run validation, duplicate detection, sync run audit logs (`integration_runs`), and recovery for **CSV**, **Excel-compatible multi-sheet SpreadsheetML (`.xls`)**, **REST API JSON v1**, **Odoo**, **ERPNext**, and **POS sales**. |
+| **Security, Backups & Windows x64 Portable** | Roles (`Admin`, `Operator`, `Viewer`), `scrypt` auth, CSRF, strict CSP, automatic v1→v2 migration, SHA-256 verified backups (`backup`, `verify-backup`, `restore`), bilingual ES/EN UI with light/dark theme, and self-contained Windows x64 portable bundle with Node.js 24.24.0 + WebView2 (`InventoryOps.exe`). |
 
 ---
 
@@ -31,30 +33,37 @@
 ```mermaid
 flowchart LR
     Launcher["Windows Tray Launcher\n(InventoryOps.exe + WebView2)"] --> App["app.mjs\n(HTTP Server, Auth, CSRF, /api/v1/)"]
-    Browser["Web UI (ES/EN)\nHTML + CSS + client.js"] <--> App
-    App --> Inv["inventory.mjs\nImmutable Ledger & Counts"]
-    App --> Plan["planning.mjs & portfolio.mjs\nMA28/SBA & Budget Optimizer"]
-    App --> Rep["reports.mjs\nABC, Turnover & Safe CSV"]
-    App --> Bkp["backup.mjs\nSHA-256 Backup & Restore"]
-    Inv & Plan & Rep & Bkp <--> DB[("SQLite WAL\n(node:sqlite)")]
+    Browser["Control Center UI (ES/EN)\nviews.mjs + views-ops.mjs + client.js"] <--> App
+    App --> Core["inventory.mjs + traceability.mjs\nImmutable Ledger, Lots (FEFO/FIFO) & Serials"]
+    App --> Ops["warehouse.mjs + barcode.mjs + procurement.mjs\nPicking, Cycle Policies, GTIN/GS1-128 & Suppliers"]
+    App --> Intel["forecasting.mjs + optimization.mjs + simulator.mjs\nChronological Eval, Multi-Constraint Optimizer & Sim"]
+    App --> Plan["planning.mjs + portfolio.mjs + reports.mjs\nScenario Projection, A/B Budget & ABC"]
+    App --> Bkp["backup.mjs\nSHA-256 Backup & v2 Integrity"]
+    App --> Int["integrations.mjs (Decoupled)\nCSV, Excel XML, Odoo, ERPNext, POS"]
+    Int -. "Repository Adapter" .-> Core
+    Core & Ops & Intel & Plan & Bkp <--> DB[("SQLite WAL v2\n(node:sqlite)")]
 ```
 
 ```text
-├── app.mjs            # Local HTTP server (127.0.0.1), scrypt auth, CSRF, and /api/v1/ endpoints
-├── inventory.mjs      # Business rules, immutable ledger, transfers, receipts, and cycle counts
-├── planning.mjs       # Scenario simulator, MA28 / Croston-SBA forecasts, and delay analysis
-├── portfolio.mjs      # Joint purchase comparison and exact knapsack budget optimizer
-├── reports.mjs        # ABC classification, turnover, safety stock, and safe CSV import/export
-├── backup.mjs         # Online SQLite backup, SHA-256 verification, and safe restore
-├── views.mjs / ui.mjs # Semantic HTML rendering and UI components
-├── client.js / i18n.js# Progressive client enhancements and ES / EN translation catalog
-├── launcher/          # Native Windows x64 system-tray launcher (InventoryOps.exe)
-├── scripts/           # Windows portable builder, benchmarks, and UCI Online Retail evaluation
-├── docs/              # Demand uncertainty study, UCI empirical evaluation, and offline architecture atlas
-└── test/              # Automated node --test suite
+├── app.mjs              # Local HTTP server (127.0.0.1), scrypt auth, CSRF, exports, and /api/v1/ endpoints
+├── inventory.mjs        # Business rules, v1→v2 migration, immutable ledger, and auditable mutations
+├── traceability.mjs     # Lots, serials, FEFO/FIFO allocation, expiry alerts, and traceability chain
+├── barcode.mjs          # Local GTIN-8/12/13/14 and GS1-128 AI parser for HID scanners (not GS1-certified)
+├── warehouse.mjs        # Positions/capacity, cycle count policies, and order picking / preparation
+├── procurement.mjs      # Multi-supplier catalog, MOQ, multiples, supply calendars, scorecards, and comparison
+├── forecasting.mjs      # Chronological evaluation (Naive, Seasonal Naive, MA28, Croston-SBA, SES) & σ_LT uncertainty
+├── optimization.mjs     # Multi-constraint procurement optimizer and approval inbox
+├── simulator.mjs        # Discrete inventory policy simulator (clearly tagged historical vs synthetic data)
+├── integrations.mjs     # Decoupled connectors (CSV, Excel XML, REST, Odoo, ERPNext, POS) and sync run logs
+├── planning.mjs / portfolio.mjs / reports.mjs / backup.mjs
+├── views.mjs / views-ops.mjs / ui.mjs / client.js / i18n.js / style.css
+├── launcher/            # Native Windows x64 system-tray launcher (InventoryOps.exe)
+├── scripts/             # Windows portable builder, benchmarks, and UCI Online Retail evaluation
+├── docs/                # SQLite concurrency & scaling analysis, demand uncertainty, and UCI benchmark
+└── test/                # Automated node --test suite (43 tests)
 ```
 
-See [ARCHITECTURE.md](ARCHITECTURE.md), the offline architecture atlas in [docs/arquitectura.html](docs/arquitectura.html), the demand uncertainty study in [docs/DEMAND_UNCERTAINTY.md](docs/DEMAND_UNCERTAINTY.md), and the UCI empirical benchmark in [docs/PRODUCT_RESEARCH_AND_FEATURES.md](docs/PRODUCT_RESEARCH_AND_FEATURES.md).
+See [ARCHITECTURE.md](ARCHITECTURE.md), the SQLite concurrency & multi-user scaling analysis in [docs/SQLITE_CONCURRENCY_AND_SCALING.md](docs/SQLITE_CONCURRENCY_AND_SCALING.md), the offline architecture atlas in [docs/arquitectura.html](docs/arquitectura.html), the demand uncertainty study in [docs/DEMAND_UNCERTAINTY.md](docs/DEMAND_UNCERTAINTY.md), and the UCI empirical benchmark in [docs/PRODUCT_RESEARCH_AND_FEATURES.md](docs/PRODUCT_RESEARCH_AND_FEATURES.md).
 
 ---
 
@@ -62,7 +71,7 @@ See [ARCHITECTURE.md](ARCHITECTURE.md), the offline architecture atlas in [docs/
 
 1. Download **`InventoryOps-Portable-Windows-x64.zip`** and its `.sha256` checksum from [GitHub Releases](https://github.com/alexanderlopezz26/InventoryOps/releases/latest).
 2. Extract the full folder and run **`InventoryOps.exe`**.
-3. Create the initial administrator account (password ≥ 14 characters) and optionally enable **Load synthetic data** to explore planning and purchasing flows.
+3. Create the initial administrator account (password ≥ 14 characters) and optionally load the operational demo catalog to explore FEFO/serial traceability, picking, supplier comparison, forecasting, and policy simulation.
 
 ---
 
@@ -96,37 +105,44 @@ node --disable-warning=ExperimentalWarning app.mjs restore data/backup-01.sqlite
 
 ## Local REST API (`/api/v1/`)
 
-Authenticated via session cookie (obtained via `POST /login` with exact `Origin` header). Paginated endpoints return `{ quantityScale, costScale, next, data }` (quantities ÷ 1,000; costs ÷ 100) with cursor pagination (`limit` 1–200, `after`).
+Authenticated via session cookie (obtained via `POST /login` with exact `Origin` header).
 
 | Method | Route | Purpose |
 | --- | --- | --- |
-| `GET` | `/api/v1/lookup` | Fast SKU / barcode lookup (HID scanner compatible) |
-| `GET` | `/api/v1/products` | Product catalog, attributes, reference costs, and minimums |
+| `GET` | `/api/v1/lookup` | Fast SKU / barcode lookup |
+| `GET` | `/api/v1/parse-barcode` | GTIN / GS1-128 AI parsing (lot, expiry, mfg date, serial, qty) and catalog match |
+| `GET` | `/api/v1/products` | Product catalog, traceability mode, costs, priority, and service level |
 | `GET` | `/api/v1/stock` | Current balances by product and location |
+| `GET` | `/api/v1/lots` | Active lot balances with manufacturing and expiration dates |
+| `GET` | `/api/v1/expiring` | Expired and soon-to-expire lot alerts (`days=30`) |
 | `GET` | `/api/v1/movements` | Immutable movement history for incremental sync |
+| `GET` | `/api/v1/orders` | Cursor-paginated purchase orders |
+| `GET` | `/api/v1/suppliers` | Supplier scorecards (OTIF %, fill rate %, observed lead time, discrepancies) |
+| `GET` | `/api/v1/replenishment` | Explainable purchase recommendations under policy and constraints |
+| `GET` | `/api/v1/forecast` | Chronological multi-model forecast evaluation by horizon |
+| `GET` | `/api/v1/simulation` | Business policy simulation KPI comparison |
+| `GET` | `/api/v1/sku-series` | Per-SKU daily outbound series for interactive charts |
 
 ---
 
 ## Empirical Forecast Evaluation (UCI Online Retail)
 
-Strictly chronological out-of-sample evaluation across **200 real SKUs** from the public **UCI Online Retail** dataset (CC BY 4.0, 1,400 evaluation origins per horizon; reproducible via `scripts/eval-forecast-uci.mjs`):
+Strictly chronological out-of-sample evaluation (zero lookahead leakage) across **200 real SKUs** from the public **UCI Online Retail** dataset (CC BY 4.0, 1,400 origins per horizon; reproducible via `scripts/eval-forecast-uci.mjs`):
 
-| Horizon | Method | MAE (units) | RMSE (units) |
-| --- | --- | ---: | ---: |
-| **7 days** | 28-day moving average (`ma28`) | 88.09 | 179.36 |
-| **7 days** | **InventoryOps (`MA28` vs `Croston-SBA`)** | **87.38** | **178.91** |
-| **14 days** | 28-day moving average (`ma28`) | 151.73 | 297.94 |
-| **14 days** | **InventoryOps (`MA28` vs `Croston-SBA`)** | **150.86** | **297.22** |
+| Horizon | Naive MAE | Seasonal Naive (7d) MAE | MA28 MAE | Croston-SBA MAE | SES (α=0.2) MAE | Parsimonious Selector MAE |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| **7 days** | 171.86 | 98.77 | 88.09 | **85.02** | 93.62 | 88.68 |
+| **14 days** | 342.31 | 199.69 | **151.73** | 153.53 | 182.43 | 157.86 |
+| **28 days** | 667.36 | 387.76 | **264.83** | 269.03 | 349.01 | 266.92 |
+
+Opaque ML is intentionally omitted because transparent statistical policies outperform higher-variance alternatives on real-world erratic/lumpy retail demand without external covariates.
 
 ---
 
 ## Testing, CI & Technical Decisions
 
-- **CI (`.github/workflows/ci.yml`)**: validates the Node.js 24 contract, JS/ESM and PowerShell syntax, full `npm test` suite, clean SQLite diagnostics, and Windows x64 portable smoke tests (40-cycle tray menu stress test + `--self-test`).
-- **Key engineering choices**:
-  - An **immutable stock ledger** preserves full movement auditability and prevents silent stock drift.
-  - Separating **planning, purchase proposal, and receipt** lets operators test demand and budget trade-offs before mutating inventory.
-  - **Zero npm dependencies**: built entirely on Node.js 24 standard library and embedded SQLite, minimizing supply-chain surface and simplifying portable packaging.
-- **Web / Docker HTTPS deployment**: behind a TLS reverse proxy (Render, Koyeb, AWS ALB, or Nginx), set `INVENTORY_HOST=0.0.0.0`, `INVENTORYOPS_DEPLOYMENT_MODE=web`, `INVENTORYOPS_HTTPS_ONLY=1`, and `INVENTORYOPS_ALLOWED_HOSTS=<your-domain>` (supports `PORT`, dynamic `gzip` compression, `INVENTORYOPS_ADMIN_USER`/`PASSWORD` + `INVENTORYOPS_DEMO_MODE=1` auto-bootstrap, and `.github/workflows/deploy-web.yml`; defaults to `127.0.0.1` and `0` for local portable runs).
+- **Automated test suite (`npm test`)**: **43 tests** verifying ledger & lot/serial sub-ledger immutability, FEFO/FIFO allocation, v1→v2 migration, HTTP concurrency (50 simultaneous FEFO withdrawals, receipts, transfers) and multi-thread SQLite WAL contention, GTIN/GS1-128 parsing, picking, supplier comparisons, chronological forecasting, optimization, decoupled connectors, simulation, security, and backup/restore verification.
+- **CI (`.github/workflows/ci.yml`)**: validates the Node.js 24 contract, JS/ESM and PowerShell syntax, full test suite with coverage, clean SQLite diagnostics, and Windows x64 portable smoke tests.
+- **Web / Docker HTTPS deployment**: behind a TLS reverse proxy, set `INVENTORY_HOST=0.0.0.0`, `INVENTORYOPS_DEPLOYMENT_MODE=web`, `INVENTORYOPS_HTTPS_ONLY=1`, and `INVENTORYOPS_ALLOWED_HOSTS=<your-domain>` (keeps `127.0.0.1` and `camera=()` by default for local portable runs; camera capture is opt-in via `INVENTORYOPS_ALLOW_CAMERA=1`).
 
 See [CHANGELOG.md](CHANGELOG.md) and [SECURITY.md](SECURITY.md). Released under the [MIT License](LICENSE).

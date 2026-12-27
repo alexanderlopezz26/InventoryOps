@@ -1,8 +1,16 @@
-import { all, balance, one, key, displayQty, InputError } from './inventory.mjs';
+import { all, balance, one, key, displayQty, InputError, SCHEMA_VERSION } from './inventory.mjs';
 import { analyze, historyRows, historyScope, locationCountSheet, locationsQuery, paginate, productsQuery, stockRows, supplierReplenishmentGroups } from './reports.mjs';
 import { loadPlan } from './planning.mjs';
 import { loadPortfolio, portfolioLimit } from './portfolio.mjs';
 import { validate } from './backup.mjs';
+import { expiringLotsReport } from './traceability.mjs';
+import { cycleCountDueList, pickOrdersList } from './warehouse.mjs';
+import { listReplenishmentApprovals } from './optimization.mjs';
+import { BARCODE_DISCLAIMER } from './barcode.mjs';
+import {
+  traceabilityPanels, cycleCountPoliciesPanel, replenishmentInboxPage,
+  warehousePage, suppliersPage, forecastPage, simulatorPage, integrationsPanels
+} from './views-ops.mjs';
 import {
   e, quantity, number, date, hidden, field, select, choice, textArea,
   button, badge, link, panel, table, iconSvg, brandMark, themeControl, renderDocument
@@ -13,15 +21,30 @@ const actionLabels = {
   adjust_in: 'Ajuste positivo', adjust_out: 'Ajuste negativo', transfer: 'Transferencia', count: 'Conteo físico',
   receive: 'Recepción', order: 'Orden de compra', close: 'Cierre de orden', master: 'Catálogo', product: 'Producto',
   import: 'Importación', user: 'Alta de usuario', 'user-status': 'Estado de cuenta', 'user-password': 'Cambio de contraseña',
-  setup: 'Configuración inicial'
+  setup: 'Configuración inicial', 'supplier-product': 'Condición proveedor', 'cycle-policy': 'Política conteo cíclico',
+  'pick-create': 'Nuevo pedido picking', 'pick-update': 'Preparación picking', 'pick-dispatch': 'Despacho picking',
+  'pick-cancel': 'Cancelación picking', 'approval-create': 'Propuesta reposición', 'approval-decide': 'Decisión reposición',
+  'integration-profile': 'Perfil integración'
 };
 const roleLabels = { admin: 'Administrador', operator: 'Operador', reader: 'Consulta' };
 const qtyAttrs = 'required inputmode="decimal" placeholder="0.000"';
 const nav = [
-  ['/', 'Resumen', 'grid'], ['/catalogo', 'Catálogo', 'box'], ['/existencias', 'Existencias', 'layers'],
-  ['/movimientos', 'Movimientos', 'flow'], ['/compras', 'Compras', 'cart'], ['/conteos', 'Conteos', 'check'],
-  ['/analisis', 'Análisis', 'chart'], ['/planificacion', 'Planificación', 'plan'], ['/datos', 'Importar y exportar', 'file'],
-  ['/configuracion', 'Configuración', 'settings'], ['/admin', 'Administración', 'lock']
+  ['/', 'Resumen', 'grid'],
+  ['/existencias', 'Existencias', 'layers'],
+  ['/reposicion', 'Reposición', 'inbox'],
+  ['/compras', 'Compras', 'cart'],
+  ['/almacenes', 'Almacenes', 'warehouse'],
+  ['/proveedores', 'Proveedores', 'truck'],
+  ['/conteos', 'Conteos', 'check'],
+  ['/movimientos', 'Movimientos', 'flow'],
+  ['/pronostico', 'Pronóstico', 'forecast'],
+  ['/simulacion', 'Simulación', 'sim'],
+  ['/analisis', 'Análisis', 'chart'],
+  ['/planificacion', 'Planificación', 'plan'],
+  ['/catalogo', 'Catálogo', 'box'],
+  ['/datos', 'Importar y exportar', 'file'],
+  ['/configuracion', 'Configuración', 'settings'],
+  ['/admin', 'Administración', 'lock']
 ];
 
 export function errorPage(status, message = '') {
@@ -75,16 +98,16 @@ export function login(setup, error = '', demoMode = false) {
   const quickGuide = `<details class="quick-guide">
     <summary>Guía rápida de uso (3 pasos)</summary>
     <ol>
-      <li>Revisa alertas de existencias y métricas en Resumen o consulta el Catálogo precargado.</li>
-      <li>Registra entradas, salidas o conteos físicos con libro auditable inmutable.</li>
-      <li>Inspecciona la demanda diaria por SKU en Análisis y simula compras en Planificación.</li>
+      <li>Revisa alertas de existencias, vencimientos FEFO y tareas pendientes en Resumen o en la bandeja de Reposición.</li>
+      <li>Registra movimientos con lotes/series, escaneo GTIN/GS1-128, picking de almacén y conteos cíclicos auditables.</li>
+      <li>Evalúa pronósticos cronológicos en Pronóstico, compara proveedores y simula políticas en Simulación.</li>
     </ol>
   </details>`;
   return renderDocument(title, `<main class="access"><div class="access-copy">
     <div class="access-top"><div class="brand">${brandMark}</div>${themeControl(true)}</div>
     <div class="access-hero"><span class="eyebrow">Operación de inventario</span>
     <h1>Tu inventario,<br>en orden.</h1>
-    <p>Controla existencias, registra operaciones auditables y planifica compras desde un mismo lugar.</p></div>
+    <p>Controla existencias trazables, gestiona almacenes y proveedores, y toma mejores decisiones de abastecimiento local-first.</p></div>
     <div class="access-foot">${iconSvg('layers', 16)}<span>Libro inmutable en SQLite local</span></div>
     </div><section class="access-form"><h2>${title}</h2>${setup ? '<p>Crea la primera cuenta de administrador. Opcionalmente puedes precargar un catálogo operativo de ejemplo.</p>' : '<p>Accede con tu usuario asignado para consultar o registrar operaciones.</p>'}
     ${error ? `<p role="alert" class="notice error" tabindex="-1">${e(error)}</p>` : ''}
@@ -97,7 +120,6 @@ export function login(setup, error = '', demoMode = false) {
 
 function chart(rows) {
   const data = new Map();
-  // A single SKU keeps the plotted quantities in one unit of measure.
   for (const point of rows[0]?.daily.slice(-28) ?? []) data.set(point.date, point.quantity);
   if (!data.size) return '<p class="empty">Registra salidas para ver la evolución diaria de un producto.</p>';
   const points = [...data];
@@ -126,7 +148,7 @@ function chart(rows) {
         ${bars}
       </svg>
     </div><div class="chart-axis" data-sku-axis><span>${points[0][0]}</span><span>Máx: ${quantity(max)}</span><span>${points.at(-1)[0]}</span></div>
-    <details><summary>Ver valores diarios</summary>${table(['Fecha', 'Salidas'], points.map(([day, value]) => [day, quantity(value)]))}</details></div>`;
+    <details><summary>Ver valores diarios</summary>${table(['Fecha', 'Salidas'], points.map(([d, value]) => [d, quantity(value)]))}</details></div>`;
 }
 
 function pager(basePath, q, paged) {
@@ -149,9 +171,11 @@ function pager(basePath, q, paged) {
 
 function scanBar() {
   return `<div class="scan-bar" data-scan-bar>
-    <label>Escanear código de barras o SKU<input type="search" data-scan-input placeholder="Escanea código o escribe SKU y pulsa Enter" autocomplete="off" maxlength="120"></label>
+    <label>Escanear código de barras, GTIN, GS1-128 o SKU<input type="search" data-scan-input placeholder="Escanea código HID, GS1-128 o escribe SKU y pulsa Enter" autocomplete="off" maxlength="160"></label>
     <button type="button" class="secondary" data-scan-btn>Buscar</button>
+    <button type="button" class="secondary" data-camera-scan-btn hidden>Cámara</button>
     <span class="scan-status muted" data-scan-status aria-live="polite"></span>
+    <small class="wide muted">${e(BARCODE_DISCLAIMER)}</small>
   </div>`;
 }
 
@@ -159,6 +183,12 @@ function dashboard(db) {
   const rows = analyze(db);
   const low = rows.filter(row => row.low).length;
   const pending = one(db, 'SELECT COUNT(*) AS count FROM orders o WHERE closed=0 AND EXISTS (SELECT 1 FROM order_lines l WHERE l.order_id=o.id AND l.received<l.quantity)').count;
+  const expiring = expiringLotsReport(db, { daysAhead: 30 });
+  const dueCounts = cycleCountDueList(db).filter(d => d.overdue);
+  const openPicks = pickOrdersList(db).filter(p => !['dispatched', 'cancelled'].includes(p.status));
+  const pendingApprovals = listReplenishmentApprovals(db, { status: 'pending' });
+  const suggestedCount = rows.filter(r => r.suggestion > 0).length;
+
   const stats = [
     ['Productos registrados', rows.length, 'box', 'emerald'],
     ['Existencias bajas', low, 'alert', 'amber'],
@@ -166,8 +196,18 @@ function dashboard(db) {
     ['Valor a costo de referencia', number(rows.reduce((sum, row) => sum + row.stockValue, 0)), 'value', 'teal']
   ];
   const attention = rows.filter(row => row.risk || row.low || row.overdue).sort((a, b) => Number(b.risk) - Number(a.risk)).slice(0, 8);
+
+  const taskStrip = `<section class="panel"><header class="panel-title"><h2>Acciones operativas prioritarias</h2>${link('/reposicion', 'Abrir bandeja de reposición', 'primary')}</header>
+    <div class="action-grid">
+      <a class="action-card" href="/reposicion"><span class="action-kicker">Reposición</span><strong>${suggestedCount} SKUs sugeridos</strong><small>${pendingApprovals.length} pendientes de aprobación</small></a>
+      <a class="action-card" href="/existencias"><span class="action-kicker">Caducidad FEFO</span><strong>${expiring.length} lotes en alerta</strong><small>${expiring.filter(r => r.expired).length} vencidos · 30 días</small></a>
+      <a class="action-card" href="/almacenes"><span class="action-kicker">Almacén y Picking</span><strong>${openPicks.length} pedidos abiertos</strong><small>Preparación y surtido FEFO</small></a>
+      <a class="action-card" href="/conteos"><span class="action-kicker">Conteos cíclicos</span><strong>${dueCounts.length} conteos vencidos</strong><small>Conciliación física programada</small></a>
+    </div></section>`;
+
   return `<div class="stats">${stats.map(([caption, value, symbol, tone]) => `<div class="stat"><div class="stat-top"><span class="stat-label">${caption}</span><span class="stat-icon ${tone}" aria-hidden="true">${iconSvg(symbol, 18)}</span></div>
     <strong class="num">${value}</strong></div>`).join('')}</div>
+    ${taskStrip}
     <div class="split dashboard">${panel('Alertas de inventario', table(['Producto', 'Señal', 'Existencias', 'Sugerido'],
     attention.map(row => [`<strong>${e(row.sku)}</strong><small>${e(row.name)}</small>`, row.risk ? badge('Riesgo', 'danger') : row.overdue ? badge('Compra vencida', 'warn') : badge('Bajo', 'warn'), `<span class="num">${quantity(row.stock)}</span>`, `<span class="num">${quantity(row.suggestion)}</span>`]),
     'No hay alertas de inventario.'), link('/analisis', 'Ver análisis', 'text-link'))}
@@ -342,13 +382,21 @@ export function page(db, user, requestUrl, csrf, options = {}) {
     ${submit ? `<div class="form-actions">${button(submit)}</div>` : ''}</form>`;
   let content = '<p>Selecciona una sección del menú.</p>';
   if (path === '/') content = dashboard(db);
+  if (path === '/reposicion') content = replenishmentInboxPage(db, q, places(), editor, form);
+  if (path === '/almacenes') content = warehousePage(db, q, productChoices(), places(), editor, form, draft('pick-create'));
+  if (path === '/proveedores') content = suppliersPage(db, q, productChoices(), admin, form, draft('supplier-product'));
+  if (path === '/pronostico') content = forecastPage(db, q, places());
+  if (path === '/simulacion') content = simulatorPage(db, q, places());
+
   if (path === '/catalogo') {
     const search = (q.get('q') ?? '').toLocaleLowerCase('es');
     const items = productList().filter(row => [row.name, row.sku, row.barcode, row.category_name].some(value => value?.toLocaleLowerCase('es').includes(search)));
     const paged = paginate(items, q.get('page'), 50);
     content = panel('Productos', `<form class="filters">${field('Buscar SKU, nombre, categoría o código', 'q', q.get('q'), 'maxlength="120"')}${button('Buscar', 'secondary')}</form>` +
-      table(['SKU', 'Producto', 'Categoría', 'Unidad', 'Proveedor', 'Mínimo', 'Código de barras'], paged.slice.map(row => [
-        admin ? link('/catalogo?producto=' + row.id, e(row.sku), 'text-link') : e(row.sku), e(row.name), e(row.category_name), e(row.unit_name), e(row.supplier_name ?? '—'),
+      table(['SKU', 'Producto', 'Categoría', 'Unidad', 'Trazabilidad', 'Proveedor', 'Mínimo', 'Código de barras'], paged.slice.map(row => [
+        admin ? link('/catalogo?producto=' + row.id, e(row.sku), 'text-link') : e(row.sku), e(row.name), e(row.category_name), e(row.unit_name),
+        row.tracking_mode && row.tracking_mode !== 'none' ? badge(`${row.tracking_mode.toUpperCase()} · ${row.allocation_policy}`, 'good') : '<span class="muted">Estándar</span>',
+        e(row.supplier_name ?? '—'),
         `<span class="num">${quantity(row.minimum)}</span>`, e(row.barcode ?? '—')])) + pager('/catalogo', q, paged), admin ? link('/catalogo?producto=nuevo#producto', 'Nuevo producto', 'primary') : '');
     if (admin && (q.has('producto') || options.action === 'product')) {
       const item = one(db, 'SELECT * FROM products WHERE id=?', Number(q.get('producto')) || 0) ?? {};
@@ -358,8 +406,14 @@ export function page(db, user, requestUrl, csrf, options = {}) {
         select('Categoría', 'category', choice(all(db, 'SELECT * FROM categories ORDER BY name')), input.category) +
         select('Unidad', 'unit', choice(all(db, 'SELECT * FROM units ORDER BY name')), input.unit) +
         select('Proveedor preferido', 'supplier', choice(all(db, 'SELECT * FROM suppliers ORDER BY name')), input.supplier, true) +
-        field('Código de barras', 'barcode', input.barcode, 'maxlength="64"') + field('Costo unitario', 'cost', input.cost, qtyAttrs) +
-        field('Mínimo manual', 'minimum', input.minimum, qtyAttrs), 'Guardar producto'))}</div>`;
+        field('Código de barras / GTIN', 'barcode', input.barcode, 'maxlength="64"') + field('Costo unitario', 'cost', input.cost, qtyAttrs) +
+        field('Mínimo manual', 'minimum', input.minimum, qtyAttrs) +
+        select('Modo de trazabilidad', 'tracking_mode', [['none', 'Estándar (sin lote/serie)'], ['lot', 'Por lote y vencimiento'], ['serial', 'Por número de serie']], input.tracking_mode ?? 'none') +
+        select('Política de salida', 'allocation_policy', [['FIFO', 'FIFO (primero en entrar)'], ['FEFO', 'FEFO (primero en vencer)']], input.allocation_policy ?? 'FIFO') +
+        field('Vida útil en días (opcional)', 'shelf_life_days', input.shelf_life_days ?? '', 'type="number" min="1" max="3650"') +
+        select('Prioridad de SKU', 'priority', [['critical', 'Crítica'], ['high', 'Alta'], ['normal', 'Normal'], ['low', 'Baja']], input.priority ?? 'normal') +
+        field('Nivel de servicio (0.50–0.999)', 'service_level', input.service_level ?? '0.95', 'inputmode="decimal"') +
+        field('Unidades de almacenamiento por u.', 'storage_units', input.storage_units ?? '1', 'inputmode="decimal"'), 'Guardar producto'))}</div>`;
     }
     if (admin) {
       for (const [kind, name] of Object.entries({ categories: 'Categorías', units: 'Unidades de medida', suppliers: 'Proveedores', warehouses: 'Almacenes', locations: 'Ubicaciones' })) {
@@ -367,12 +421,25 @@ export function page(db, user, requestUrl, csrf, options = {}) {
         const edit = rows.find(row => String(row.id) === q.get(kind));
         const input = draft('master').kind === kind ? draft('master') : edit ?? {};
         content += `<details class="panel" id="${kind}" ${(q.has(kind) || input.kind) ? 'open' : ''}><summary>${name} <span class="summary-count">${rows.length}</span></summary>
-        ${table(['Nombre', ...(kind === 'suppliers' ? ['Plazo'] : [])], rows.map(row => [
-          link(`/catalogo?${kind}=${row.id}#${kind}`, e(row.place ?? row.name), 'text-link'), ...(kind === 'suppliers' ? [`${row.lead} días`] : [])
+        ${table(['Nombre', ...(kind === 'suppliers' ? ['Plazo ± σ', 'Moneda'] : []), ...(kind === 'locations' ? ['Posición', 'Tipo'] : [])], rows.map(row => [
+          link(`/catalogo?${kind}=${row.id}#${kind}`, e(row.place ?? row.name), 'text-link'),
+          ...(kind === 'suppliers' ? [`${row.lead} d${row.lead_std_days ? ` ± ${row.lead_std_days} d` : ''}`, e(row.currency || 'MXN')] : []),
+          ...(kind === 'locations' ? [e([row.zone, row.aisle, row.rack, row.position].filter(Boolean).join('-') || '—'), e(row.location_type || 'storage')] : [])
         ]))}
         ${form('master', hidden('kind', kind) + hidden('id', input.id) + field('Nombre', 'name', input.name, 'required maxlength="120"') +
-          (kind === 'suppliers' ? field('Plazo en días', 'lead', input.lead ?? 7, 'required type="number" min="1" max="365"') : '') +
-          (kind === 'locations' ? select('Almacén', 'warehouse', choice(all(db, 'SELECT * FROM warehouses ORDER BY name')), input.warehouse) : ''),
+          (kind === 'suppliers' ? field('Plazo en días', 'lead', input.lead ?? 7, 'required type="number" min="1" max="365"') +
+            field('Variabilidad del plazo σ (días)', 'lead_std_days', input.lead_std_days ?? 0, 'inputmode="decimal"') +
+            field('Moneda (ISO 3)', 'currency', input.currency ?? 'MXN', 'maxlength="3"') +
+            field('Días de pedido (1=Lun..7=Dom)', 'order_days', input.order_days ?? '1,2,3,4,5', 'maxlength="20"') +
+            field('Días de entrega (1=Lun..7=Dom)', 'delivery_days', input.delivery_days ?? '1,2,3,4,5', 'maxlength="20"') +
+            field('Condiciones de pago', 'payment_terms', input.payment_terms ?? '', 'maxlength="120"') : '') +
+          (kind === 'locations' ? select('Almacén', 'warehouse', choice(all(db, 'SELECT * FROM warehouses ORDER BY name')), input.warehouse) +
+            field('Zona', 'zone', input.zone ?? '', 'maxlength="40"') +
+            field('Pasillo', 'aisle', input.aisle ?? '', 'maxlength="24"') +
+            field('Estante / Rack', 'rack', input.rack ?? '', 'maxlength="24"') +
+            field('Posición', 'position', input.position ?? '', 'maxlength="24"') +
+            select('Tipo de ubicación', 'location_type', [['storage', 'Almacenaje'], ['receiving', 'Recepción'], ['picking', 'Picking'], ['staging', 'Preparación'], ['quarantine', 'Cuarentena']], input.location_type ?? 'storage') +
+            field('Capacidad máxima (opcional)', 'capacity', input.capacity != null ? displayQty(input.capacity) : '', 'inputmode="decimal" placeholder="Sin límite"') : ''),
           input.id ? 'Guardar cambios' : 'Agregar')}</details>`;
       }
     }
@@ -386,9 +453,11 @@ export function page(db, user, requestUrl, csrf, options = {}) {
       ${select('Ubicación', 'location', places(), q.get('location'), true)}${button('Filtrar', 'secondary')}</form>` +
       table(['SKU', 'Producto', 'Ubicación', 'Saldo', 'Unidad', 'Trazabilidad'], paged.slice.map(row => [
         e(row.sku), e(row.name), e(row.place), `<span class="num">${quantity(row.balance)}</span>`, e(row.unit),
-        link(`/movimientos?product=${row.product}&location=${row.location}#historial`, `Ver movimientos<span class="visually-hidden"> de ${e(row.sku)} en ${e(row.place)}</span>`, 'text-link')
+        `<div class="inline">${link(`/movimientos?product=${row.product}&location=${row.location}#historial`, `Ver movimientos<span class="visually-hidden"> de ${e(row.sku)} en ${e(row.place)}</span>`, 'text-link')}
+        ${link(`/existencias?trazabilidad=${row.product}#trazabilidad`, 'Lotes/Series', 'text-link')}</div>`
       ]),
-      'Todavía no hay saldos para este filtro. Registra una entrada o recepción para crear existencias.') + pager('/existencias', q, paged), link('/export/stock', 'Descargar CSV', 'text-link'));
+      'Todavía no hay saldos para este filtro. Registra una entrada o recepción para crear existencias.') + pager('/existencias', q, paged), link('/export/stock', 'Descargar CSV', 'text-link')) +
+      traceabilityPanels(db, q);
   }
   if (path === '/movimientos') {
     const input = draft('move');
@@ -396,7 +465,13 @@ export function page(db, user, requestUrl, csrf, options = {}) {
       select('Tipo de movimiento', 'kind', Object.entries(actionLabels).slice(0, 7), input.kind ?? 'in') +
       select('Producto', 'product', productChoices(), input.product) + select('Ubicación', 'location', places(), input.location) +
       select('Destino de transferencia', 'destination', places(), input.destination, true) +
-      field('Cantidad', 'quantity', input.quantity, qtyAttrs) + field('Motivo o referencia', 'note', input.note, 'required maxlength="240"'),
+      field('Cantidad', 'quantity', input.quantity, qtyAttrs) + field('Motivo o referencia', 'note', input.note, 'required maxlength="240"') +
+      `<fieldset class="wide"><legend>Trazabilidad de lote / serie (opcional según producto; autocompletado por GS1-128)</legend><div class="form-grid">
+        ${field('Código de lote', 'lot_code', input.lot_code, 'maxlength="64" placeholder="Ej. LOTE-26A"')}
+        ${field('Fecha de fabricación', 'mfg_date', input.mfg_date, 'type="date"')}
+        ${field('Fecha de vencimiento', 'expiry_date', input.expiry_date, 'type="date"')}
+        ${field('Números de serie (separados por coma)', 'serial_codes', input.serial_codes, 'maxlength="400" placeholder="SN-001, SN-002"')}
+      </div></fieldset>`,
       'Registrar movimiento', 'data-movement'));
     else content = '';
     const scope = historyScope(q);
@@ -458,7 +533,9 @@ export function page(db, user, requestUrl, csrf, options = {}) {
           'Conciliar inventario') : ''}`,
         link('/conteos?modo=lote', 'Conteo por ubicación', 'text-link'));
     }
-    content = topPanel + panel('Conteos registrados', table(['Producto', 'Ubicación', 'Registrado', 'Contado', 'Diferencia', 'Fecha UTC', 'Responsable / motivo'],
+    content = topPanel +
+      cycleCountPoliciesPanel(db, q, places(), admin, form, draft('cycle-policy')) +
+      panel('Conteos registrados', table(['Producto', 'Ubicación', 'Registrado', 'Contado', 'Diferencia', 'Fecha UTC', 'Responsable / motivo'],
       all(db, "SELECT * FROM history WHERE action='count' ORDER BY id DESC LIMIT 100").map(row =>
         [e(row.sku), e(row.place), `<span class="num">${quantity(row.prior)}</span>`, `<span class="num">${quantity(row.counted)}</span>`, `<span class="num">${quantity(row.delta)}</span>`, `<span class="num">${date(row.at)}</span>`, `${e(row.actor)}<small>${e(row.note)}</small>`])));
   }
@@ -469,9 +546,9 @@ export function page(db, user, requestUrl, csrf, options = {}) {
       FROM orders o JOIN suppliers s ON s.id=o.supplier JOIN (${locationsQuery}) p ON p.id=o.location ORDER BY o.id DESC`);
     const state = row => row.closed ? badge('Cerrada') : row.pending ? badge('Pendiente', 'warn') : badge('Recibida', 'good');
     const order = orders.find(row => row.id === selected);
-    content = panel('Órdenes de compra', table(['Orden', 'Proveedor', 'Destino', 'Fecha esperada', 'Estado'],
+    content = panel('Órdenes de compra', table(['Orden', 'Proveedor', 'Destino', 'Fecha esperada', 'Moneda', 'Estado'],
       orders.filter(row => q.get('estado') !== 'pendiente' || (!row.closed && row.pending)).map(row => [
-        link('/compras?orden=' + row.id + '#orden', 'OC-' + row.id, 'text-link'), e(row.supplier_name), e(row.place), `<span class="num">${e(row.due)}</span>`, state(row)
+        link('/compras?orden=' + row.id + '#orden', 'OC-' + row.id, 'text-link'), e(row.supplier_name), e(row.place), `<span class="num">${e(row.due)}</span>`, badge(e(row.currency || 'MXN'), 'neutral'), state(row)
       ])), `<div class="inline">${q.get('estado') === 'pendiente' ? link('/compras', 'Todas', 'text-link') : link('/compras?estado=pendiente', 'Pendientes', 'text-link')}
       ${editor ? link('/compras?nueva=1#nueva', 'Nueva orden', 'primary') : ''}</div>`);
     if (editor && (q.has('nueva') || options.action === 'order')) {
@@ -494,12 +571,27 @@ export function page(db, user, requestUrl, csrf, options = {}) {
     }
     if (order) {
       const lines = all(db, 'SELECT l.*,p.sku,p.name FROM order_lines l JOIN products p ON p.id=l.product WHERE l.order_id=? ORDER BY l.id', order.id);
-      content += `<div id="orden">${panel(`OC-${order.id}`, `<div class="notice order-summary"><div class="meta-strip"><strong>${e(order.supplier_name)}</strong><span>${e(order.place)}</span><span class="badge neutral">Entrega ${e(order.due)}</span></div>
+      const recDraft = draft('receive');
+      content += `<div id="orden">${panel(`OC-${order.id}`, `<div class="notice order-summary"><div class="meta-strip"><strong>${e(order.supplier_name)}</strong><span>${e(order.place)}</span><span class="badge neutral">Entrega ${e(order.due)}</span><span class="badge neutral">${e(order.currency || 'MXN')}</span></div>
       ${order.note ? `<p class="order-note">${e(order.note)}</p>` : ''}</div>` +
-      table(['Producto', 'Solicitado', 'Recibido', 'Pendiente'], lines.map(row => [`${e(row.sku)}<small>${e(row.name)}</small>`, `<span class="num">${quantity(row.quantity)}</span>`, `<span class="num">${quantity(row.received)}</span>`, `<span class="num">${quantity(row.quantity - row.received)}</span>`])) +
+      table(['Producto', 'Solicitado', 'Recibido', 'Pendiente', 'Diferencias / rechazo'], lines.map(row => [
+        `${e(row.sku)}<small>${e(row.name)}</small>`,
+        `<span class="num">${quantity(row.quantity)}</span>`,
+        `<span class="num">${quantity(row.received)}</span>`,
+        `<span class="num">${quantity(row.quantity - row.received)}</span>`,
+        row.rejected > 0 || row.discrepancy_note
+          ? `<span class="num delta-neg">${quantity(row.rejected)}</span>${row.discrepancy_note ? `<small>${e(row.discrepancy_note)}</small>` : ''}`
+          : '<span class="muted">—</span>'
+      ])) +
       (editor && !order.closed && order.pending ? `<h3>Registrar recepción</h3>` + form('receive', hidden('order', order.id) +
-        select('Renglón', 'line', lines.filter(row => row.received < row.quantity).map(row => [row.id, `${row.sku} (pendiente ${quantity(row.quantity - row.received)})`]), draft('receive').line) +
-        field('Cantidad recibida', 'quantity', draft('receive').quantity, qtyAttrs) + field('Referencia de entrega', 'note', draft('receive').note, 'required maxlength="240"'),
+        select('Renglón', 'line', lines.filter(row => row.received < row.quantity).map(row => [row.id, `${row.sku} (pendiente ${quantity(row.quantity - row.received)})`]), recDraft.line) +
+        field('Cantidad recibida', 'quantity', recDraft.quantity, qtyAttrs) + field('Referencia de entrega', 'note', recDraft.note, 'required maxlength="240"') +
+        field('Código de lote (opcional / requerido si usa lote)', 'lot_code', recDraft.lot_code, 'maxlength="64"') +
+        field('Fecha de fabricación (opcional)', 'mfg_date', recDraft.mfg_date, 'type="date"') +
+        field('Fecha de vencimiento (opcional)', 'expiry_date', recDraft.expiry_date, 'type="date"') +
+        field('Números de serie (coma, opcional)', 'serial_codes', recDraft.serial_codes, 'maxlength="400"') +
+        field('Cantidad rechazada / diferencia (opcional)', 'rejected', recDraft.rejected ?? '', 'inputmode="decimal" placeholder="0.000"') +
+        field('Nota de discrepancia (opcional)', 'discrepancy_note', recDraft.discrepancy_note, 'maxlength="240"'),
         'Registrar recepción') + `<details class="close-order"><summary>Cerrar saldo pendiente</summary>${form('close', hidden('id', order.id) +
           field('Motivo del cierre', 'note', draft('close').note, 'required maxlength="240"'), 'Cerrar orden')}</details>` : ''), state(order))}</div>`;
       content += panel('Recepciones de la orden', historyTable(all(db, 'SELECT * FROM history WHERE order_id=? ORDER BY id DESC', order.id)));
@@ -568,6 +660,7 @@ export function page(db, user, requestUrl, csrf, options = {}) {
             form('import', hidden('csv', source) + hidden('confirm', options.confirm), 'Confirmar importación')}
           </section>` : ''));
     }
+    content += integrationsPanels(db, admin, editor, form, options);
   }
   if (path === '/configuracion') {
     const sys = options.systemStatus ?? {};
@@ -578,13 +671,14 @@ export function page(db, user, requestUrl, csrf, options = {}) {
       products: one(db, 'SELECT COUNT(*) AS count FROM products').count,
       locations: one(db, 'SELECT COUNT(*) AS count FROM locations').count,
       orders: one(db, 'SELECT COUNT(*) AS count FROM orders').count,
-      ledger: one(db, 'SELECT COUNT(*) AS count FROM ledger').count
+      ledger: one(db, 'SELECT COUNT(*) AS count FROM ledger').count,
+      lots: one(db, 'SELECT COUNT(*) AS count FROM lots').count
     };
     let checkNotice = '';
     if (admin && q.get('verificar') === '1') {
       try {
         validate(db);
-        checkNotice = '<p class="notice success" role="status">Integridad verificada: esquema v1, claves foráneas, saldos acumulados, recepciones y transferencias están conciliados.</p>';
+        checkNotice = `<p class="notice success" role="status">Integridad verificada: esquema v${SCHEMA_VERSION}, claves foráneas, saldos acumulados, lotes, recepciones y transferencias están conciliados.</p>`;
       } catch (err) {
         checkNotice = `<p class="notice error" role="alert" tabindex="-1">${e(err.message)}</p>`;
       }
@@ -594,8 +688,8 @@ export function page(db, user, requestUrl, csrf, options = {}) {
     const remoteBadge = sys.remoteEnabled ? badge('Activo vía Cloudflare HTTPS', 'good') : badge('Desactivado (solo loopback)', 'neutral');
     content = checkNotice + panel('Estado de la base de datos', `<dl class="facts">
       <div><dt>Motor y modo</dt><dd>SQLite integrado (node:sqlite)<small>Diario ${e(String(journal).toUpperCase())} / Claves foráneas ${foreignKeys ? 'ON' : 'OFF'}</small></dd></div>
-      <div><dt>Versión del esquema</dt><dd class="num">v${e(sys.schemaVersion ?? 1)}</dd></div>
-      <div><dt>Productos y ubicaciones</dt><dd class="num">${counts.products} productos<small>${counts.locations} ubicaciones</small></dd></div>
+      <div><dt>Versión del esquema</dt><dd class="num">v${e(sys.schemaVersion ?? SCHEMA_VERSION)}</dd></div>
+      <div><dt>Productos y ubicaciones</dt><dd class="num">${counts.products} productos<small>${counts.locations} ubicaciones · ${counts.lots} lotes</small></dd></div>
       <div><dt>Libro y operaciones</dt><dd class="num">${counts.ledger} asientos<small>${counts.orders} órdenes de compra</small></dd></div>
       <div><dt>Cuentas registradas</dt><dd class="num">${counts.users}</dd></div>
     </dl>
@@ -628,14 +722,19 @@ export function page(db, user, requestUrl, csrf, options = {}) {
   }
   const intro = {
     '/': 'Supervisa existencias, abastecimiento y actividad reciente.',
-    '/catalogo': 'Gestiona productos, unidades, proveedores y estructura de almacenes.',
-    '/existencias': 'Consulta el saldo registrado en cada ubicación.',
-    '/movimientos': 'Registra operaciones y consulta su trazabilidad.',
-    '/compras': 'Consulta las entregas esperadas, recibidas y pendientes.',
-    '/conteos': 'Compara el inventario físico con el saldo registrado.',
+    '/existencias': 'Consulta saldos trazables por ubicación, lotes FEFO/FIFO, vencimientos y series.',
+    '/reposicion': 'Revisa recomendaciones explicables y autoriza órdenes de compra explícitamente.',
+    '/compras': 'Gestiona órdenes, recepciones parciales, trazabilidad de entrada y diferencias.',
+    '/almacenes': 'Administra posiciones físicas, capacidad y preparación de pedidos (picking).',
+    '/proveedores': 'Compara proveedores por precio, MOQ, múltiplos, plazo y cumplimiento histórico.',
+    '/conteos': 'Ejecuta conteos físicos, conciliación por lote y políticas de conteo cíclico.',
+    '/movimientos': 'Registra operaciones auditables con escaneo GTIN/GS1-128 y trazabilidad.',
+    '/pronostico': 'Evalúa métodos cronológicos sin fuga temporal, incertidumbre y variabilidad de plazo.',
+    '/simulacion': 'Compara políticas de inventario con datos históricos o sintéticos identificados.',
     '/analisis': 'Consulta la demanda observada y prioriza las compras.',
     '/planificacion': 'Ajusta demanda, plazo y capacidad antes de revisar una compra.',
-    '/datos': 'Valida catálogos y descarga reportes de operación.',
+    '/catalogo': 'Gestiona productos, trazabilidad, unidades, proveedores y estructura de almacenes.',
+    '/datos': 'Valida catálogos, ejecuta conectores externos y descarga reportes multiformato.',
     '/configuracion': 'Consulta el estado de la base de datos SQLite, runtime Node 24 y conectividad.',
     '/admin': 'Administra accesos y revisa operaciones registradas.'
   }[path];
