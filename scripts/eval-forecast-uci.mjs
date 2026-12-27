@@ -3,12 +3,17 @@
  * Evaluates InventoryOps forecasting baselines against candidate statistical methods
  * on real daily SKU demand from the UCI Online Retail dataset (CC BY 4.0).
  *
- * Run `python scripts/fetch-uci-retail.py` first to populate `.cache/datasets/uci-online-retail/`.
- * Strict temporal rolling-origin evaluation: every forecast uses only strictly prior days.
+ * Strict chronological rolling-origin evaluation (zero lookahead leakage):
+ * compares Naive, Seasonal Naive (7d), MA28, Croston-SBA, SES(0.2), and InventoryOps selector
+ * across horizons (7d, 14d, 28d) and Syntetos-Boylan demand behavior classes.
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { forecast, intermittentRate } from '../planning.mjs';
+import {
+  classifyDemandBehavior, evaluateForecastMethods,
+  ma28HorizonForecast, naiveHorizonForecast, sbaHorizonForecast,
+  seasonalNaiveHorizonForecast, sesHorizonForecast
+} from '../forecasting.mjs';
 
 const csvPath = resolve('.cache/datasets/uci-online-retail/daily_demand.csv');
 if (!existsSync(csvPath)) {
@@ -33,7 +38,6 @@ for (let i = 1; i < lines.length; i++) {
   map.set(date, (map.get(date) ?? 0) + qty);
 }
 
-// Build complete calendar from minDate to maxDate
 const calendar = [];
 const startMs = Date.parse(minDate + 'T00:00:00Z');
 const endMs = Date.parse(maxDate + 'T00:00:00Z');
@@ -44,25 +48,6 @@ for (let ms = startMs; ms <= endMs; ms += 86400000) {
 const sum = a => a.reduce((s, v) => s + v, 0);
 const mean = a => a.length ? sum(a) / a.length : 0;
 
-function sesRate(history, alpha = 0.2) {
-  let level = history[0];
-  for (let i = 1; i < history.length; i++) {
-    level = alpha * history[i] + (1 - alpha) * level;
-  }
-  return level;
-}
-
-function ma28Rate(history) {
-  return mean(history.slice(-28));
-}
-
-function median28Rate(history) {
-  const s = [...history.slice(-28)].sort((a, b) => a - b);
-  const mid = Math.floor(s.length / 2);
-  return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
-}
-
-// Select diverse real SKUs with at least 120 days of span and >= 20 active sales days
 const eligible = [];
 for (const [sku, map] of bySku) {
   if (map.size < 20) continue;
@@ -74,81 +59,64 @@ for (const [sku, map] of bySku) {
   for (let i = firstIdx; i <= lastIdx; i++) {
     series.push(Math.round((map.get(calendar[i]) ?? 0) * 1000));
   }
-  const activeRatio = map.size / series.length;
-  eligible.push({ sku, series, activeDays: map.size, spanDays: series.length, activeRatio });
+  const cls = classifyDemandBehavior(series);
+  eligible.push({ sku, series, activeDays: map.size, spanDays: series.length, behavior: cls.behavior, activeRatio: cls.activeRatio });
 }
 
-// Sort deterministically and evaluate a representative sample of 200 SKUs (mix of smooth & intermittent)
 eligible.sort((a, b) => b.activeDays - a.activeDays || a.sku.localeCompare(b.sku));
-const smooth = eligible.filter(s => s.activeRatio >= 0.5).slice(0, 100);
-const intermittent = eligible.filter(s => s.activeRatio < 0.5 && s.activeRatio >= 0.1).slice(0, 100);
-const sample = [...smooth, ...intermittent];
+const smoothOrErratic = eligible.filter(s => s.activeRatio >= 0.5).slice(0, 100);
+const intermittentOrLumpy = eligible.filter(s => s.activeRatio < 0.5 && s.activeRatio >= 0.1).slice(0, 100);
+const sample = [...smoothOrErratic, ...intermittentOrLumpy];
 
-const horizons = [7, 14];
+const horizons = [7, 14, 28];
+const methodKeys = ['naive', 'seasonal_naive', 'ma28', 'croston_sba', 'ses', 'selector'];
+const makeBucket = () => Object.fromEntries(methodKeys.map(k => [k, []]));
 const report = {};
 
 for (const horizon of horizons) {
   const buckets = {
-    all: { ma28: [], sba_sel: [], ses02: [], ses01: [], ses_sel: [] },
-    smooth: { ma28: [], sba_sel: [], ses02: [], ses01: [], ses_sel: [] },
-    intermittent: { ma28: [], sba_sel: [], ses02: [], ses01: [], ses_sel: [] }
+    all: makeBucket(),
+    smooth: makeBucket(),
+    erratic: makeBucket(),
+    intermittent: makeBucket(),
+    lumpy: makeBucket()
   };
 
   for (const item of sample) {
-    const group = item.activeRatio >= 0.5 ? 'smooth' : 'intermittent';
-    const { series } = item;
-    // Out-of-sample test origins: last 90 days (every 14 days), strictly after >= 90 days of history
+    const { series, behavior } = item;
     const firstOrigin = Math.max(90, series.length - 90 - horizon);
     const lastOrigin = series.length - horizon;
     for (let origin = firstOrigin; origin <= lastOrigin; origin += 14) {
       const train = series.slice(0, origin);
       const actual = sum(series.slice(origin, origin + horizon));
-
-      const ma28Pred = ma28Rate(train) * horizon;
-      const currentRes = forecast(train, horizon);
-      const currentPred = currentRes.rate * horizon;
-      const ses02Pred = sesRate(train, 0.2) * horizon;
-      const ses01Pred = sesRate(train, 0.1) * horizon;
-
-      // Candidate selector: include SES(0.2) alongside MA28 and SBA on the same rolling origins
-      const lastTrain = train.length - horizon;
-      const sesErrs = [], maErrs = [];
-      for (let o = Math.max(28, lastTrain - 27); o <= lastTrain; o++) {
-        const sub = train.slice(0, o);
-        const act = sum(train.slice(o, o + horizon));
-        maErrs.push(Math.abs(ma28Rate(sub) * horizon - act));
-        sesErrs.push(Math.abs(sesRate(sub, 0.2) * horizon - act));
-      }
-      let bestRate = currentRes.rate;
-      const bestCurrentMae = currentRes.method === 'sba' ? currentRes.sba?.mae : currentRes.average?.mae;
-      const sesMae = sesErrs.length >= 8 ? mean(sesErrs) : null;
-      if (sesMae !== null && (bestCurrentMae === null || sesMae < bestCurrentMae)) {
-        bestRate = sesRate(train, 0.2);
-      }
-      const sesSelPred = bestRate * horizon;
-
-      for (const b of [buckets.all, buckets[group]]) {
-        b.ma28.push(ma28Pred - actual);
-        b.sba_sel.push(currentPred - actual);
-        b.ses02.push(ses02Pred - actual);
-        b.ses01.push(ses01Pred - actual);
-        b.ses_sel.push(sesSelPred - actual);
+      const ev = evaluateForecastMethods(train, horizon, { maxOrigins: 20 });
+      const preds = {
+        naive: naiveHorizonForecast(train, horizon),
+        seasonal_naive: seasonalNaiveHorizonForecast(train, horizon),
+        ma28: ma28HorizonForecast(train, horizon),
+        croston_sba: sbaHorizonForecast(train, horizon) ?? ma28HorizonForecast(train, horizon),
+        ses: sesHorizonForecast(train, horizon, 0.2),
+        selector: ev.selectedHorizonForecast
+      };
+      for (const b of [buckets.all, buckets[behavior]].filter(Boolean)) {
+        for (const k of methodKeys) b[k].push(preds[k] - actual);
       }
     }
   }
 
-  const summarize = errs => ({
+  const summarize = errs => errs.length ? ({
     origins: errs.length,
     maeUnits: Number((mean(errs.map(Math.abs)) / 1000).toFixed(2)),
     rmseUnits: Number((Math.sqrt(mean(errs.map(e => e * e))) / 1000).toFixed(2)),
     biasUnits: Number((mean(errs) / 1000).toFixed(2))
-  });
+  }) : null;
 
-  report[`horizon_${horizon}d`] = {
-    all: Object.fromEntries(Object.entries(buckets.all).map(([k, v]) => [k, summarize(v)])),
-    smooth: Object.fromEntries(Object.entries(buckets.smooth).map(([k, v]) => [k, summarize(v)])),
-    intermittent: Object.fromEntries(Object.entries(buckets.intermittent).map(([k, v]) => [k, summarize(v)]))
-  };
+  report[`horizon_${horizon}d`] = Object.fromEntries(
+    Object.entries(buckets).map(([group, b]) => [
+      group,
+      Object.fromEntries(methodKeys.map(k => [k, summarize(b[k])]))
+    ])
+  );
 }
 
 console.log(JSON.stringify({
@@ -156,7 +124,6 @@ console.log(JSON.stringify({
   calendarDays: calendar.length,
   eligibleSkus: eligible.length,
   evaluatedSkus: sample.length,
-  smoothSkus: smooth.length,
-  intermittentSkus: intermittent.length,
+  behaviorCounts: sample.reduce((acc, s) => { acc[s.behavior] = (acc[s.behavior] ?? 0) + 1; return acc; }, {}),
   results: report
 }, null, 2));

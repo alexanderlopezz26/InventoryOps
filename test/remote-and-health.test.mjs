@@ -57,7 +57,7 @@ test('healthz, control token protection, and opt-in Cloudflare remote access gat
   const healthJson = JSON.parse(health.body);
   assert.equal(healthJson.status, 'ok');
   assert.equal(healthJson.dbOk, true);
-  assert.equal(healthJson.schemaVersion, 1);
+  assert.equal(healthJson.schemaVersion, 2);
   assert.equal(healthJson.remoteEnabled, false);
 
   // 2. Non-loopback host is rejected by default.
