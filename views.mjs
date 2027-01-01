@@ -8,7 +8,7 @@ import { cycleCountDueList, pickOrdersList } from './warehouse.mjs';
 import { listReplenishmentApprovals } from './optimization.mjs';
 import { BARCODE_DISCLAIMER } from './barcode.mjs';
 import {
-  traceabilityPanels, cycleCountPoliciesPanel, replenishmentInboxPage,
+  alertsCenterPage, traceabilityPanels, cycleCountPoliciesPanel, replenishmentInboxPage,
   warehousePage, suppliersPage, forecastPage, simulatorPage, integrationsPanels
 } from './views-ops.mjs';
 import {
@@ -28,24 +28,46 @@ const actionLabels = {
 };
 const roleLabels = { admin: 'Administrador', operator: 'Operador', reader: 'Consulta' };
 const qtyAttrs = 'required inputmode="decimal" placeholder="0.000"';
-const nav = [
-  ['/', 'Resumen', 'grid'],
-  ['/existencias', 'Existencias', 'layers'],
-  ['/reposicion', 'Reposición', 'inbox'],
-  ['/compras', 'Compras', 'cart'],
-  ['/almacenes', 'Almacenes', 'warehouse'],
-  ['/proveedores', 'Proveedores', 'truck'],
-  ['/conteos', 'Conteos', 'check'],
-  ['/movimientos', 'Movimientos', 'flow'],
-  ['/pronostico', 'Pronóstico', 'forecast'],
-  ['/simulacion', 'Simulación', 'sim'],
-  ['/analisis', 'Análisis', 'chart'],
-  ['/planificacion', 'Planificación', 'plan'],
-  ['/catalogo', 'Catálogo', 'box'],
-  ['/datos', 'Importar y exportar', 'file'],
-  ['/configuracion', 'Configuración', 'settings'],
-  ['/admin', 'Administración', 'lock']
+const navGroups = [
+  {
+    group: 'Operación',
+    items: [
+      ['/', 'Resumen', 'grid'],
+      ['/alertas', 'Alertas', 'alert'],
+      ['/existencias', 'Existencias', 'layers'],
+      ['/movimientos', 'Movimientos', 'flow'],
+      ['/almacenes', 'Almacenes', 'warehouse'],
+      ['/conteos', 'Conteos', 'check']
+    ]
+  },
+  {
+    group: 'Abastecimiento',
+    items: [
+      ['/reposicion', 'Reposición', 'inbox'],
+      ['/compras', 'Compras', 'cart'],
+      ['/proveedores', 'Proveedores', 'truck']
+    ]
+  },
+  {
+    group: 'Inteligencia',
+    items: [
+      ['/pronostico', 'Pronóstico', 'forecast'],
+      ['/simulacion', 'Simulación', 'sim'],
+      ['/planificacion', 'Planificación', 'plan'],
+      ['/analisis', 'Análisis', 'chart']
+    ]
+  },
+  {
+    group: 'Sistema',
+    items: [
+      ['/catalogo', 'Catálogo', 'box'],
+      ['/datos', 'Importar y exportar', 'file'],
+      ['/configuracion', 'Configuración', 'settings'],
+      ['/admin', 'Administración', 'lock']
+    ]
+  }
 ];
+const nav = navGroups.flatMap(g => g.items);
 
 export function errorPage(status, message = '') {
   const headings = {
@@ -169,9 +191,15 @@ function pager(basePath, q, paged) {
   </div></div>`;
 }
 
-function scanBar() {
-  return `<div class="scan-bar" data-scan-bar>
-    <label>Escanear código de barras, GTIN, GS1-128 o SKU<input type="search" data-scan-input placeholder="Escanea código HID, GS1-128 o escribe SKU y pulsa Enter" autocomplete="off" maxlength="160"></label>
+function scanBar(mode = 'move') {
+  const heading = mode === 'receive'
+    ? 'Escanear código HID / GTIN / GS1-128 / SSCC-18 para recepción'
+    : 'Escanear código de barras, GTIN, GS1-128, SSCC-18 o SKU';
+  const placeholder = mode === 'receive'
+    ? 'Escanea etiqueta de bulto o producto para seleccionar renglón y lote'
+    : 'Escanea código HID, GS1-128, SSCC-18 o escribe SKU y pulsa Enter';
+  return `<div class="scan-bar" data-scan-bar data-scan-mode="${e(mode)}">
+    <label>${heading}<input type="search" data-scan-input placeholder="${placeholder}" autocomplete="off" maxlength="160"></label>
     <button type="button" class="secondary" data-scan-btn>Buscar</button>
     <button type="button" class="secondary" data-camera-scan-btn hidden>Cámara</button>
     <span class="scan-status muted" data-scan-status aria-live="polite"></span>
@@ -382,6 +410,7 @@ export function page(db, user, requestUrl, csrf, options = {}) {
     ${submit ? `<div class="form-actions">${button(submit)}</div>` : ''}</form>`;
   let content = '<p>Selecciona una sección del menú.</p>';
   if (path === '/') content = dashboard(db);
+  if (path === '/alertas') content = alertsCenterPage(db, q, editor);
   if (path === '/reposicion') content = replenishmentInboxPage(db, q, places(), editor, form);
   if (path === '/almacenes') content = warehousePage(db, q, productChoices(), places(), editor, form, draft('pick-create'));
   if (path === '/proveedores') content = suppliersPage(db, q, productChoices(), admin, form, draft('supplier-product'));
@@ -460,8 +489,14 @@ export function page(db, user, requestUrl, csrf, options = {}) {
       traceabilityPanels(db, q);
   }
   if (path === '/movimientos') {
-    const input = draft('move');
-    if (editor) content = panel('Registrar movimiento', scanBar() + form('move',
+    const input = {
+      kind: q.get('kind') || 'in',
+      product: q.get('product') || '',
+      location: q.get('location') || '',
+      lot_code: q.get('lot') || '',
+      ...draft('move')
+    };
+    if (editor) content = panel('Registrar movimiento', scanBar('move') + form('move',
       select('Tipo de movimiento', 'kind', Object.entries(actionLabels).slice(0, 7), input.kind ?? 'in') +
       select('Producto', 'product', productChoices(), input.product) + select('Ubicación', 'location', places(), input.location) +
       select('Destino de transferencia', 'destination', places(), input.destination, true) +
@@ -509,8 +544,11 @@ export function page(db, user, requestUrl, csrf, options = {}) {
         ${button('Cargar hoja', 'secondary')}</form>` +
         (place ? (sheet.length ? `<p class="notice">Hoja abierta para <strong>${e(place)}</strong> (${sheet.length} productos). Captura solo las cantidades contadas; las filas vacías se omiten.</p>` +
           form('batch-count', hidden('location', location) +
-            `<div class="wide">${table(['SKU', 'Producto', 'Registrado', 'Cantidad contada'], sheet.map(row => [
+            `<div class="wide">${table(['SKU', 'Producto', 'Trazabilidad', 'Registrado', 'Cantidad contada'], sheet.map(row => [
               e(row.sku), `${e(row.name)}<small>${e(row.unit)}</small>`,
+              row.tracking_mode && row.tracking_mode !== 'none'
+                ? `${badge(`${row.tracking_mode.toUpperCase()} · ${row.allocation_policy}`, 'warn')}<small>${link(`/conteos?product=${row.id}&location=${location}`, 'Conteo por lote', 'text-link')}</small>`
+                : '<span class="muted">Estándar</span>',
               `<span class="num">${quantity(row.balance)}</span>`,
               `${hidden('count_product', row.id)}${hidden('count_version', row.version)}<input type="text" name="count_qty" value="${e(options.status === 409 ? '' : (draftQty.get(String(row.id)) ?? ''))}" inputmode="decimal" placeholder="Omitir" aria-label="Cantidad contada de ${e(row.sku)}" class="qty-input">`
             ]))}</div>` +
@@ -583,7 +621,7 @@ export function page(db, user, requestUrl, csrf, options = {}) {
           ? `<span class="num delta-neg">${quantity(row.rejected)}</span>${row.discrepancy_note ? `<small>${e(row.discrepancy_note)}</small>` : ''}`
           : '<span class="muted">—</span>'
       ])) +
-      (editor && !order.closed && order.pending ? `<h3>Registrar recepción</h3>` + form('receive', hidden('order', order.id) +
+      (editor && !order.closed && order.pending ? `<h3>Registrar recepción</h3>` + scanBar('receive') + form('receive', hidden('order', order.id) +
         select('Renglón', 'line', lines.filter(row => row.received < row.quantity).map(row => [row.id, `${row.sku} (pendiente ${quantity(row.quantity - row.received)})`]), recDraft.line) +
         field('Cantidad recibida', 'quantity', recDraft.quantity, qtyAttrs) + field('Referencia de entrega', 'note', recDraft.note, 'required maxlength="240"') +
         field('Código de lote (opcional / requerido si usa lote)', 'lot_code', recDraft.lot_code, 'maxlength="64"') +
@@ -593,7 +631,14 @@ export function page(db, user, requestUrl, csrf, options = {}) {
         field('Cantidad rechazada / diferencia (opcional)', 'rejected', recDraft.rejected ?? '', 'inputmode="decimal" placeholder="0.000"') +
         field('Nota de discrepancia (opcional)', 'discrepancy_note', recDraft.discrepancy_note, 'maxlength="240"'),
         'Registrar recepción') + `<details class="close-order"><summary>Cerrar saldo pendiente</summary>${form('close', hidden('id', order.id) +
-          field('Motivo del cierre', 'note', draft('close').note, 'required maxlength="240"'), 'Cerrar orden')}</details>` : ''), state(order))}</div>`;
+          field('Motivo del cierre', 'note', draft('close').note, 'required maxlength="240"'), 'Cerrar orden')}</details>` : '') +
+      (editor && lines.some(l => l.received > 0) ? `<details class="close-order"><summary>Registrar devolución a proveedor (OC-${order.id})</summary>${form('move',
+        hidden('kind', 'return_out') + hidden('location', order.location) +
+        select('Producto recibido a devolver', 'product', lines.filter(l => l.received > 0).map(l => [l.product, `${l.sku} — ${l.name} (recibido ${quantity(l.received)})`]), '') +
+        field('Cantidad a devolver', 'quantity', '', qtyAttrs) +
+        field('Motivo / referencia de devolución', 'note', `Devolución a proveedor OC-${order.id}`, 'required maxlength="240"') +
+        field('Código de lote (si aplica)', 'lot_code', '', 'maxlength="64"'),
+        'Registrar devolución')}</details>` : ''), state(order))}</div>`;
       content += panel('Recepciones de la orden', historyTable(all(db, 'SELECT * FROM history WHERE order_id=? ORDER BY id DESC', order.id)));
     }
   }
@@ -722,6 +767,7 @@ export function page(db, user, requestUrl, csrf, options = {}) {
   }
   const intro = {
     '/': 'Supervisa existencias, abastecimiento y actividad reciente.',
+    '/alertas': 'Centro unificado de triaje para desabastos, órdenes vencidas, lotes FEFO y conteos.',
     '/existencias': 'Consulta saldos trazables por ubicación, lotes FEFO/FIFO, vencimientos y series.',
     '/reposicion': 'Revisa recomendaciones explicables y autoriza órdenes de compra explícitamente.',
     '/compras': 'Gestiona órdenes, recepciones parciales, trazabilidad de entrada y diferencias.',
@@ -738,10 +784,18 @@ export function page(db, user, requestUrl, csrf, options = {}) {
     '/configuracion': 'Consulta el estado de la base de datos SQLite, runtime Node 24 y conectividad.',
     '/admin': 'Administra accesos y revisa operaciones registradas.'
   }[path];
+  const alertCount = expiringLotsReport(db, { daysAhead: 30 }).length +
+    cycleCountDueList(db).filter(d => d.overdue).length +
+    listReplenishmentApprovals(db, { status: 'pending' }).length;
   return renderDocument(title, `<a class="skip" href="#main">Saltar al contenido</a><div class="shell">
     <aside class="sidebar"><div class="sidebar-head"><a class="brand" href="/">${brandMark}</a></div><nav aria-label="Principal">
-    ${nav.filter(([href]) => href !== '/admin' || admin).map(([href, name, item]) => `<a href="${href}" ${path === href ? 'aria-current="page"' : ''}>
-      <span class="nav-icon" aria-hidden="true">${iconSvg(item, 18)}</span><span>${name}</span></a>`).join('')}</nav>
+    ${navGroups.map(g => {
+      const visible = g.items.filter(([href]) => href !== '/admin' || admin);
+      if (!visible.length) return '';
+      return `<div class="nav-group"><span class="nav-group-label">${e(g.group)}</span>${visible.map(([href, name, item]) =>
+        `<a href="${href}" ${path === href ? 'aria-current="page"' : ''}><span class="nav-icon" aria-hidden="true">${iconSvg(item, 17)}</span><span>${name}</span>${href === '/alertas' && alertCount > 0 ? `<span class="nav-pill" aria-label="${alertCount} alertas">${alertCount}</span>` : ''}</a>`
+      ).join('')}</div>`;
+    }).join('')}</nav>
     <div class="sidebar-foot">${themeControl()}<div class="account"><div class="avatar" aria-hidden="true">${e(user.name.slice(0, 2).toUpperCase())}</div>
     <div class="account-meta"><strong>${e(user.name)}</strong><small>${roleLabels[user.role]}</small></div>
     <form method="post" action="/logout">${hidden('csrf', csrf)}<button class="logout" title="Cerrar sesión" aria-label="Cerrar sesión">${iconSvg('logout', 17)}</button></form></div></div></aside>

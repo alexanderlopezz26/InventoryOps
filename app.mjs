@@ -17,12 +17,12 @@ import { optimizeProcurement } from './optimization.mjs';
 import { buildSimulationDataset, runPolicySimulation } from './simulator.mjs';
 import {
   buildExcelWorkbookXml, createSqliteIntegrationAdapter, executeIntegrationImport,
-  exportErpNextBundle, exportOdooBundle, exportOrdersCsv
+  exportErpNextBundle, exportOdooBundle, exportOrdersCsv, retryIntegrationRun
 } from './integrations.mjs';
 
 const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
 const pages = new Set([
-  '/', '/catalogo', '/existencias', '/reposicion', '/movimientos', '/compras',
+  '/', '/alertas', '/catalogo', '/existencias', '/reposicion', '/movimientos', '/compras',
   '/almacenes', '/proveedores', '/conteos', '/pronostico', '/simulacion',
   '/analisis', '/planificacion', '/datos', '/configuracion', '/admin'
 ]);
@@ -33,7 +33,7 @@ const destination = {
   'supplier-product': '/proveedores', 'cycle-policy': '/conteos',
   'pick-create': '/almacenes', 'pick-update': '/almacenes', 'pick-dispatch': '/almacenes', 'pick-cancel': '/almacenes',
   'approval-create': '/reposicion', 'approval-decide': '/reposicion',
-  'integration-profile': '/datos', 'integration-run': '/datos'
+  'integration-profile': '/datos', 'integration-run': '/datos', 'integration-retry': '/datos'
 };
 const formFields = {
   master: 'kind id name warehouse lead lead_std_days currency order_days delivery_days payment_terms contact_note zone aisle rack position location_type capacity',
@@ -56,7 +56,8 @@ const formFields = {
   'approval-create': 'product supplier location quantity unit_cost currency order_date due_date reason constraints_json policy',
   'approval-decide': 'id decision note',
   'integration-profile': 'id name connector_type direction mapping_json config_json active',
-  'integration-run': 'profile_id connector_type mode dry_run mapping_json payload'
+  'integration-run': 'profile_id connector_type mode dry_run mapping_json payload',
+  'integration-retry': 'run_id'
 };
 const makeAsset = (type, file) => {
   const raw = readFileSync(new URL(file, import.meta.url));
@@ -327,6 +328,11 @@ function api(db, path, url) {
     const horizon = url.searchParams.get('horizon') ? integer(url.searchParams.get('horizon'), 'Horizonte', 1, 60) : 7;
     return JSON.stringify({ quantityScale: 1000, ...evaluatePortfolioForecasts(db, { location, horizon }) });
   }
+  if (path === '/api/v1/integrations/runs') {
+    const adapter = createSqliteIntegrationAdapter(db, { all, one, run, mutate, transaction });
+    const limit = url.searchParams.has('limit') ? integer(url.searchParams.get('limit'), 'Límite', 1, 100) : 30;
+    return JSON.stringify({ data: adapter.listRuns(limit) });
+  }
   if (path === '/api/v1/simulation') {
     const dataset = buildSimulationDataset(db, {
       source: url.searchParams.get('source') === 'synthetic' ? 'synthetic' : 'historical',
@@ -575,7 +581,8 @@ export function server(db, options = {}) {
       if (request.method === 'POST' && request.headers.origin !== origin) {
         throw new InputError('Origen del formulario inválido.', 403);
       }
-      if (request.method === 'POST') input = await payload(request);
+      const isJsonApiPost = request.method === 'POST' && path.startsWith('/api/v1/');
+      if (request.method === 'POST' && !isJsonApiPost) input = await payload(request);
 
       if (isRemote && !hasValidRemoteSession(request)) {
         if (request.method === 'POST' && path === '/remote-auth') {
@@ -671,6 +678,33 @@ export function server(db, options = {}) {
         });
         return redirectResponse(response, '/', cookie(newToken, sessionTime / 1000, isRemote || httpsOnly));
       }
+      if (isJsonApiPost) {
+        if (!user) throw new InputError('Se requiere una sesión.', 401);
+        if (user.role === 'reader') throw new InputError('Tu rol no permite ejecutar integraciones.', 403);
+        if (path !== '/api/v1/integrations/import' && path !== '/api/v1/integrations/retry') {
+          throw new InputError('Ruta no encontrada.', 404);
+        }
+        const rawJson = await readRawBody(request, 200 * 1024);
+        let body;
+        try { body = JSON.parse(rawJson); } catch { throw new InputError('JSON de solicitud inválido.', 400); }
+        const adapter = createSqliteIntegrationAdapter(db, { all, one, run, mutate, transaction });
+        if (path === '/api/v1/integrations/retry') {
+          const retried = retryIntegrationRun(adapter, user, integer(body?.runId, 'Ejecución'));
+          return sendResponse(response, retried.status === 'failed' ? 422 : 200, JSON.stringify(retried), 'application/json; charset=utf-8', {}, request);
+        }
+        const mode = body?.mode === 'catalog' ? 'catalog' : 'pos_sales';
+        if (mode === 'catalog' && user.role !== 'admin') throw new InputError('Solo un administrador puede importar catálogos externos.', 403);
+        const result = executeIntegrationImport(adapter, user, {
+          profileId: body?.profileId ? Number(body.profileId) : null,
+          connectorType: String(body?.connectorType || (mode === 'pos_sales' ? 'pos_sales' : 'rest_api')),
+          mode,
+          rawPayload: typeof body?.payload === 'string' ? body.payload : JSON.stringify(body?.payload ?? []),
+          mapping: body?.mapping && typeof body.mapping === 'object' ? body.mapping : {},
+          dryRun: body?.dryRun !== false,
+          idempotencyKey: String(body?.idempotencyKey ?? '').slice(0, 64)
+        });
+        return sendResponse(response, result.status === 'failed' ? 422 : 200, JSON.stringify(result), 'application/json; charset=utf-8', {}, request);
+      }
       if (!user || !safeEqual(input.csrf, csrf)) throw new InputError('La sesión del formulario venció. Recarga la página e inicia sesión si es necesario.', 403);
       delete input.csrf;
       if (path === '/logout') {
@@ -682,6 +716,14 @@ export function server(db, options = {}) {
       const permitted = new Set(['request', ...formFields[action].split(' ')]);
       input = Object.fromEntries(Object.entries(input).filter(([field]) => permitted.has(field)));
       let result;
+      if (action === 'integration-retry') {
+        if (user.role === 'reader') throw new InputError('Tu rol no permite reintentar integraciones.', 403);
+        const adapter = createSqliteIntegrationAdapter(db, { all, one, run, mutate, transaction });
+        const integrationResult = retryIntegrationRun(adapter, user, integer(input.run_id, 'Ejecución'));
+        return send(response, 200, page(db, user, new URL('/datos', origin), csrf, {
+          integrationResult
+        }));
+      }
       if (action === 'integration-run') {
         if (user.role === 'reader') throw new InputError('Tu rol no permite ejecutar integraciones.', 403);
         const mode = input.mode === 'catalog' ? 'catalog' : 'pos_sales';
@@ -691,7 +733,7 @@ export function server(db, options = {}) {
           try { mapping = JSON.parse(input.mapping_json); }
           catch { throw new InputError('El mapeo JSON de columnas no es válido.'); }
         }
-        const adapter = createSqliteIntegrationAdapter(db, { all, one, run, mutate });
+        const adapter = createSqliteIntegrationAdapter(db, { all, one, run, mutate, transaction });
         const integrationResult = executeIntegrationImport(adapter, user, {
           profileId: input.profile_id ? Number(input.profile_id) : null,
           connectorType: input.connector_type || 'csv',

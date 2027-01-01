@@ -2,6 +2,14 @@
 
 All notable changes to **InventoryOps** are documented in this file. Prebuilt Windows x64 portable archives are published under [GitHub Releases](https://github.com/alexanderlopezz26/InventoryOps/releases).
 
+## v2.1.0 — 2027-01-01
+
+### Added & Improved
+- **GS1-128 SSCC-18 (`AI 00`) & Operational Scan Flows (`barcode.mjs`, `client.js`, `views.mjs`, `views-ops.mjs`)**: added Modulo-10 `validateSscc()` and `AI (00)` parsing (both combined GS1-128 pallet labels and standalone 18-digit SSCC), wired *scan-to-receive* directly into PO receipts (`/compras`) and *scan-to-pick* into warehouse pick orders (`/almacenes`), and preserved explicit non-GS1-certified disclosure.
+- **Transactional Integrations, Real Retry/Recovery & REST Write API (`integrations.mjs`, `app.mjs`, `inventory.mjs`)**: wrapped POS sales batch commits in a single enclosing atomic SQLite transaction (eliminating partial commits on stock errors), persisted retry payloads/mappings on failed runs, wired `POST /integration-retry` in `/datos`, and exposed authenticated JSON endpoints `POST /api/v1/integrations/import` (with `dryRun` and `idempotencyKey`), `POST /api/v1/integrations/retry`, and `GET /api/v1/integrations/runs`.
+- **Unified Alerts Center & 4-Domain Navigation (`views.mjs`, `views-ops.mjs`, `style.css`, `i18n.js`)**: redesigned the 16-link flat sidebar into 4 scannable operational domains (*Operations, Procurement, Intelligence, System*) with live alert count badge; added `/alertas` for 1-click triage of stockout risks, overdue POs, expiring/expired lots, overdue cycle counts, and pending approvals; added 1-click supplier returns (`return_out`) on received POs; added lot-tracking signifiers in batch counts; added explicit statistical assumptions panel on `/pronostico`; and added actionable empty-state CTAs on `/reposicion` and `/alertas`.
+- **Verification**: expanded automated test suite to **44 tests** (92.93% line coverage) and verified responsive layout across 360px–1440px in light & dark modes via Playwright.
+
 ## v2.0.0 — 2026-12-27
 
 ### Added

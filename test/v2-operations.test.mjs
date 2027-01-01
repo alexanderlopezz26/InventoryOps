@@ -4,9 +4,9 @@ import { DatabaseSync } from 'node:sqlite';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { open, all, one, run, mutate, balance, key, day, offset, SCHEMA_VERSION } from '../inventory.mjs';
+import { open, all, one, run, mutate, balance, key, day, offset, transaction, SCHEMA_VERSION } from '../inventory.mjs';
 import { validate, makeBackup, restore } from '../backup.mjs';
-import { parseBarcode, validateGtin } from '../barcode.mjs';
+import { parseBarcode, validateGtin, validateSscc } from '../barcode.mjs';
 import { availableLots, expiringLotsReport, lotBalance, productTraceability } from '../traceability.mjs';
 import { cycleCountDueList, pickOrderDetail, resolveScannedBarcode, warehouseLocationsOverview } from '../warehouse.mjs';
 import { applyOrderConstraints, compareSuppliersForProduct, nextSupplyDates, supplierScorecards } from '../procurement.mjs';
@@ -15,7 +15,7 @@ import { optimizeProcurement } from '../optimization.mjs';
 import { buildSimulationDataset, runPolicySimulation } from '../simulator.mjs';
 import {
   buildExcelWorkbookXml, createSqliteIntegrationAdapter, executeIntegrationImport,
-  exportErpNextBundle, exportOdooBundle, parseExcelWorkbookXml
+  exportErpNextBundle, exportOdooBundle, parseExcelWorkbookXml, retryIntegrationRun
 } from '../integrations.mjs';
 import { seedDemo } from '../demo.mjs';
 
@@ -358,7 +358,7 @@ test('Obj 6: Decoupled integrations (Excel XML, Odoo, ERPNext, mapped CSV, POS s
   assert.equal(parsedRows[1][0], 'EXT-1');
   assert.equal(parsedRows[1][1], "'=CMD()");
 
-  const adapter = createSqliteIntegrationAdapter(db, { all, one, run, mutate });
+  const adapter = createSqliteIntegrationAdapter(db, { all, one, run, mutate, transaction });
 
   // Mapped Excel XML dry-run then commit + duplicate skipping on re-run
   const mapping = { sku: 'codigo', name: 'descripcion', category: 'categoria', unit: 'unidad', cost: 'costo', minimum: 'minimo' };
@@ -401,5 +401,61 @@ test('Obj 6: Decoupled integrations (Excel XML, Odoo, ERPNext, mapped CSV, POS s
   const erpExp = exportErpNextBundle({ products: all(db, 'SELECT p.*, c.name AS category_name, u.name AS unit_name FROM products p JOIN categories c ON c.id=p.category JOIN units u ON u.id=p.unit'), stock: [], orders: [], movements: [] });
   assert.ok(erpExp.Item.length >= 4);
   assert.ok(adapter.listRuns().length >= 5);
+  validate(db);
+});
+
+test('v2.1: SSCC-18 parsing, transactional POS rollback, real retry/recovery & idempotent REST sync', t => {
+  const { db, actor, apply, cat, unit, sup1, loc1 } = makeFixture(t);
+
+  // SSCC-18 validation (AI 00) + combined pallet label (valid Mod-10 check digit for 00614141123456789 is 0)
+  assert.equal(validateSscc('006141411234567890'), true);
+  assert.equal(validateSscc('006141411234567897'), false);
+  const pallet = parseBarcode('(00)006141411234567890(01)07501031311309(10)PLT-01(17)271231');
+  assert.equal(pallet.format, 'gs1-128');
+  assert.equal(pallet.sscc, '006141411234567890');
+  assert.equal(pallet.ssccValid, true);
+  assert.equal(pallet.gtin, '07501031311309');
+  assert.equal(pallet.lotCode, 'PLT-01');
+  assert.equal(pallet.certified, false);
+
+  const standaloneSscc = parseBarcode('006141411234567890');
+  assert.equal(standaloneSscc.format, 'sscc');
+  assert.equal(standaloneSscc.ssccValid, true);
+
+  // Transactional POS batch: row 1 valid (5 units), row 2 exceeds stock (999 units) -> ENTIRE batch rolls back!
+  const p = apply('product', { sku: 'TX-POS', name: 'Producto POS', category: cat, unit, supplier: sup1, cost: '10', minimum: '2' });
+  apply('move', { kind: 'in', product: p, location: loc1, quantity: '10', note: 'Saldo inicial' });
+  const adapter = createSqliteIntegrationAdapter(db, { all, one, run, mutate, transaction });
+  const failingCsv = 'sku,location,quantity,ticket\nTX-POS,A-01,5,TKT-TX1\nTX-POS,A-01,12,TKT-TX2';
+  let failedRunId = null;
+  try {
+    executeIntegrationImport(adapter, actor, { connectorType: 'pos_sales', mode: 'pos_sales', rawPayload: failingCsv, dryRun: false });
+    assert.fail('Should throw on insufficient stock');
+  } catch (err) {
+    assert.match(err.message, /insuficientes/);
+    failedRunId = err.runId;
+  }
+  // Balance must still be 10 (row 1 rolled back atomically!)
+  assert.equal(balance(db, p, loc1).balance, 10000);
+  assert.ok(failedRunId > 0);
+  assert.equal(one(db, 'SELECT status FROM integration_runs WHERE id=?', failedRunId).status, 'failed');
+
+  // Operator replenishes stock, then retries the exact failed run -> succeeds and marks original run as recovered!
+  apply('move', { kind: 'in', product: p, location: loc1, quantity: '20', note: 'Reposición antes de reintento' });
+  const retried = retryIntegrationRun(adapter, actor, failedRunId);
+  assert.equal(retried.status, 'completed');
+  assert.equal(retried.importedRows, 2);
+  assert.equal(balance(db, p, loc1).balance, 13000); // 30 - 5 - 12 = 13
+  const origRun = one(db, 'SELECT status, recovered_by_run FROM integration_runs WHERE id=?', failedRunId);
+  assert.equal(origRun.status, 'recovered');
+  assert.equal(origRun.recovered_by_run, retried.runId);
+
+  // Idempotency key on executeIntegrationImport prevents double posting
+  const okCsv = 'sku,location,quantity,ticket\nTX-POS,A-01,2,TKT-IDEM1';
+  const first = executeIntegrationImport(adapter, actor, { connectorType: 'pos_sales', mode: 'pos_sales', rawPayload: okCsv, dryRun: false, idempotencyKey: 'sync-key-01' });
+  const second = executeIntegrationImport(adapter, actor, { connectorType: 'pos_sales', mode: 'pos_sales', rawPayload: okCsv, dryRun: false, idempotencyKey: 'sync-key-01' });
+  assert.equal(first.importedRows, 1);
+  assert.equal(second.repeated, true);
+  assert.equal(balance(db, p, loc1).balance, 11000);
   validate(db);
 });

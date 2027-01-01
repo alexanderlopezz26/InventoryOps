@@ -267,6 +267,10 @@ CREATE TABLE integration_runs (
   payload_hash TEXT NOT NULL DEFAULT '',
   summary_json TEXT NOT NULL DEFAULT '{}',
   error_log TEXT NOT NULL DEFAULT '',
+  retry_payload TEXT NOT NULL DEFAULT '',
+  mapping_json TEXT NOT NULL DEFAULT '{}',
+  mode TEXT NOT NULL DEFAULT 'catalog',
+  recovered_by_run INTEGER,
   started_at TEXT NOT NULL,
   finished_at TEXT,
   actor INTEGER NOT NULL REFERENCES users(id)
