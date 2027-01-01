@@ -329,14 +329,37 @@ export function validateSalesPayload(adapter, rawPayload, mapping = {}) {
   return { payloadHash, totalRows: records.length, validRows, skippedDuplicates, errors };
 }
 
-// Commit validated integration batch through the decoupled adapter and log run status + recovery metadata.
+// Commit validated integration batch through the decoupled adapter and log run status + retry/recovery metadata.
 export function executeIntegrationImport(adapter, actor, {
-  profileId = null, connectorType, mode = 'catalog', rawPayload, mapping = {}, dryRun = false
+  profileId = null, connectorType, mode = 'catalog', rawPayload, mapping = {}, dryRun = false, idempotencyKey = ''
 }) {
   const startedAt = now();
+  const safePayload = String(rawPayload ?? '');
+  if (Buffer.byteLength(safePayload, 'utf8') > 175000) {
+    throw new InputError('La carga útil de integración supera el máximo de 175 KB.');
+  }
+  const payloadHash = createHash('sha256').update(`${connectorType}|${mode}|${idempotencyKey}|${safePayload}`).digest('hex');
+
+  if (!dryRun && idempotencyKey) {
+    const prior = adapter.findCompletedByHash?.(payloadHash);
+    if (prior) {
+      return {
+        runId: prior.id,
+        status: 'completed',
+        repeated: true,
+        totalRows: prior.total_rows,
+        importedRows: prior.imported_rows,
+        validRows: [],
+        skippedDuplicates: [],
+        errors: []
+      };
+    }
+  }
+
   const validation = mode === 'pos_sales'
-    ? validateSalesPayload(adapter, rawPayload, mapping)
-    : validateCatalogPayload(adapter, connectorType, rawPayload, mapping);
+    ? validateSalesPayload(adapter, safePayload, mapping)
+    : validateCatalogPayload(adapter, connectorType, safePayload, mapping);
+  const mappingJson = JSON.stringify(mapping ?? {});
 
   if (dryRun || validation.errors.length > 0) {
     const status = validation.errors.length > 0 ? 'failed' : 'validated';
@@ -345,9 +368,12 @@ export function executeIntegrationImport(adapter, actor, {
       totalRows: validation.totalRows, importedRows: 0,
       skippedDuplicates: validation.skippedDuplicates.length,
       errorCount: validation.errors.length,
-      payloadHash: validation.payloadHash,
-      summary: { mode, validCount: validation.validRows.length },
+      payloadHash,
+      summary: { mode, validCount: validation.validRows.length, idempotencyKey: idempotencyKey || undefined },
       errorLog: validation.errors.join('\n'),
+      retryPayload: status === 'failed' ? safePayload : '',
+      mappingJson,
+      mode,
       startedAt, finishedAt: now(), actorId: actor.id
     });
     return { runId, status, ...validation, importedRows: 0 };
@@ -355,19 +381,22 @@ export function executeIntegrationImport(adapter, actor, {
 
   let importedRows = 0;
   try {
-    if (mode === 'pos_sales') {
+    if (mode === 'pos_sales' && validation.validRows.length > 0) {
       importedRows = adapter.commitSalesRows(actor, validation.validRows);
-    } else if (validation.validRows.length > 0) {
-      importedRows = adapter.commitCatalogRows(actor, validation.validRows, rawPayload);
+    } else if (mode === 'catalog' && validation.validRows.length > 0) {
+      importedRows = adapter.commitCatalogRows(actor, validation.validRows, safePayload);
     }
     const runId = adapter.recordRun({
       profileId, connectorType, direction: 'import', status: 'completed',
       totalRows: validation.totalRows, importedRows,
       skippedDuplicates: validation.skippedDuplicates.length,
       errorCount: 0,
-      payloadHash: validation.payloadHash,
-      summary: { mode, importedRows },
+      payloadHash,
+      summary: { mode, importedRows, idempotencyKey: idempotencyKey || undefined },
       errorLog: '',
+      retryPayload: '',
+      mappingJson,
+      mode,
       startedAt, finishedAt: now(), actorId: actor.id
     });
     return { runId, status: 'completed', ...validation, importedRows };
@@ -377,13 +406,37 @@ export function executeIntegrationImport(adapter, actor, {
       totalRows: validation.totalRows, importedRows: 0,
       skippedDuplicates: validation.skippedDuplicates.length,
       errorCount: 1,
-      payloadHash: validation.payloadHash,
-      summary: { mode },
+      payloadHash,
+      summary: { mode, idempotencyKey: idempotencyKey || undefined },
       errorLog: err.message,
+      retryPayload: safePayload,
+      mappingJson,
+      mode,
       startedAt, finishedAt: now(), actorId: actor.id
     });
     throw Object.assign(err, { runId });
   }
+}
+
+export function retryIntegrationRun(adapter, actor, runId) {
+  const original = adapter.getRunById(runId);
+  if (!original) throw new InputError('Ejecución de sincronización no encontrada.', 404);
+  if (original.status !== 'failed') throw new InputError('Solo se pueden reintentar sincronizaciones fallidas.', 409);
+  if (!original.retry_payload) throw new InputError('Esta ejecución no conserva carga útil para reintento.', 422);
+  let mapping = {};
+  try { mapping = JSON.parse(original.mapping_json || '{}'); } catch {}
+  const result = executeIntegrationImport(adapter, actor, {
+    profileId: original.profile_id,
+    connectorType: original.connector_type,
+    mode: original.mode || 'catalog',
+    rawPayload: original.retry_payload,
+    mapping,
+    dryRun: false
+  });
+  if (result.status === 'completed') {
+    adapter.markRunRecovered(original.id, result.runId);
+  }
+  return { ...result, retriedRunId: original.id };
 }
 
 export function exportOrdersCsv(orders) {
@@ -394,7 +447,7 @@ export function exportOrdersCsv(orders) {
 }
 
 // Thin SQLite repository adapter factory (kept isolated at the boundary so all connectors stay DB-agnostic).
-export function createSqliteIntegrationAdapter(db, { all, one, run, mutate }) {
+export function createSqliteIntegrationAdapter(db, { all, one, run, mutate, transaction }) {
   return {
     getCatalogLookups() {
       const mapTable = tbl => new Map(all(db, `SELECT id,name FROM ${tbl}`).map(r => [r.name.toLocaleLowerCase('es'), r]));
@@ -428,20 +481,31 @@ export function createSqliteIntegrationAdapter(db, { all, one, run, mutate }) {
       return rows.length;
     },
     commitSalesRows(actor, rows) {
-      for (const row of rows) {
-        mutate(db, actor, 'move', {
-          request: key(), kind: 'out', product: row.product, location: row.location,
-          quantity: row.quantity, note: row.note
-        });
-      }
-      return rows.length;
+      // Single atomic enclosing transaction: either all rows commit or all roll back!
+      const exec = () => {
+        for (const row of rows) {
+          mutate(db, actor, 'move', {
+            request: key(), kind: 'out', product: row.product, location: row.location,
+            quantity: row.quantity, note: row.note
+          });
+        }
+        return rows.length;
+      };
+      return transaction ? transaction(db, exec) : exec();
+    },
+    findCompletedByHash(payloadHash) {
+      return one(db, "SELECT * FROM integration_runs WHERE payload_hash=? AND status='completed' ORDER BY id DESC LIMIT 1", payloadHash) ?? null;
+    },
+    getRunById(runId) {
+      return one(db, 'SELECT * FROM integration_runs WHERE id=?', runId) ?? null;
     },
     recordRun(info) {
-      return run(db, `INSERT INTO integration_runs(profile_id,connector_type,direction,status,total_rows,imported_rows,skipped_duplicates,error_count,payload_hash,summary_json,error_log,started_at,finished_at,actor)
-        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      return run(db, `INSERT INTO integration_runs(profile_id,connector_type,direction,status,total_rows,imported_rows,skipped_duplicates,error_count,payload_hash,summary_json,error_log,retry_payload,mapping_json,mode,started_at,finished_at,actor)
+        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
         info.profileId, info.connectorType, info.direction, info.status,
         info.totalRows, info.importedRows, info.skippedDuplicates, info.errorCount,
         info.payloadHash, JSON.stringify(info.summary ?? {}), info.errorLog ?? '',
+        info.retryPayload ?? '', info.mappingJson ?? '{}', info.mode ?? 'catalog',
         info.startedAt, info.finishedAt, info.actorId).lastInsertRowid;
     },
     listProfiles() {
@@ -454,8 +518,9 @@ export function createSqliteIntegrationAdapter(db, { all, one, run, mutate }) {
         JOIN users u ON u.id=r.actor
         ORDER BY r.id DESC LIMIT ?`, limit);
     },
-    markRunRecovered(runId) {
-      run(db, "UPDATE integration_runs SET status='recovered', finished_at=? WHERE id=? AND status='failed'", now(), runId);
+    markRunRecovered(runId, recoveredByRun = null) {
+      run(db, "UPDATE integration_runs SET status='recovered', recovered_by_run=?, finished_at=? WHERE id=? AND status='failed'",
+        recoveredByRun, now(), runId);
     }
   };
 }

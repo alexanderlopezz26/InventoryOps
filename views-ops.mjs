@@ -1,4 +1,6 @@
-import { all, decimal, displayQty, one } from './inventory.mjs';
+import { all, day, decimal, displayQty, one } from './inventory.mjs';
+import { analyze, locationsQuery } from './reports.mjs';
+import { BARCODE_DISCLAIMER } from './barcode.mjs';
 import {
   e, quantity, number, date, hidden, field, select, choice, textArea,
   button, badge, link, panel, table
@@ -41,6 +43,97 @@ const methodLabel = m => ({
   croston_sba: 'Croston-SBA',
   ses: 'SES (α=0.2)'
 }[m] ?? e(m));
+
+export function alertsCenterPage(db, q, editor) {
+  const loc = Number(q.get('location')) || 0;
+  const analyzed = analyze(db, loc);
+  const stockAlerts = analyzed.filter(r => r.risk || r.low).sort((a, b) => Number(b.risk) - Number(a.risk) || a.stock - b.stock);
+  const today = day();
+  const overdueOrders = all(db, `SELECT o.*, s.name AS supplier_name, p.place,
+      (SELECT SUM(l.quantity - l.received) FROM order_lines l WHERE l.order_id=o.id) AS pending_qty
+    FROM orders o JOIN suppliers s ON s.id=o.supplier JOIN (${locationsQuery}) p ON p.id=o.location
+    WHERE o.closed=0 AND o.due < ? AND EXISTS(SELECT 1 FROM order_lines l WHERE l.order_id=o.id AND l.received<l.quantity)
+      AND (?=0 OR o.location=?)
+    ORDER BY o.due ASC`, today, loc, loc);
+  const expiring = expiringLotsReport(db, { daysAhead: 30, location: loc });
+  const dueCounts = cycleCountDueList(db).filter(d => d.overdue && (!loc || d.location === loc));
+  const pendingApprovals = listReplenishmentApprovals(db, { status: 'pending' });
+
+  const totalAlerts = stockAlerts.length + overdueOrders.length + expiring.length + dueCounts.length + pendingApprovals.length;
+
+  const statsStrip = `<div class="stats">
+    <div class="stat"><div class="stat-top"><span class="stat-label">Riesgo / stock bajo</span></div><strong class="num">${stockAlerts.length}</strong></div>
+    <div class="stat"><div class="stat-top"><span class="stat-label">Órdenes vencidas</span></div><strong class="num">${overdueOrders.length}</strong></div>
+    <div class="stat"><div class="stat-top"><span class="stat-label">Lotes por vencer / vencidos</span></div><strong class="num">${expiring.length}</strong></div>
+    <div class="stat"><div class="stat-top"><span class="stat-label">Conteos y aprobaciones</span></div><strong class="num">${dueCounts.length + pendingApprovals.length}</strong></div>
+  </div>`;
+
+  if (totalAlerts === 0) {
+    return statsStrip + panel('Sin alertas operativas activas',
+      `<div class="empty-cta"><p>Todas las existencias, órdenes abiertas, lotes FEFO y conteos cíclicos están al día.</p>
+      <div class="inline">${link('/reposicion?coverage=30', 'Revisar reposición (30 días)', 'secondary')}${link('/simulacion?source=synthetic&preset=demand_spike', 'Simular pico de demanda', 'secondary')}</div></div>`);
+  }
+
+  let html = statsStrip;
+  html += panel('Riesgo de desabasto y existencias bajas',
+    table(['SKU', 'Señal', 'Saldo actual', 'Punto reorden', 'Sugerido', 'Acción rápida'],
+      stockAlerts.slice(0, 20).map(r => [
+        `<strong>${e(r.sku)}</strong><small>${e(r.name)}</small>`,
+        r.risk ? badge('Riesgo crítico', 'danger') : badge('Stock bajo', 'warn'),
+        `<span class="num">${quantity(r.stock)} ${e(r.unit)}</span>`,
+        `<span class="num">${quantity(r.reorder)}</span>`,
+        `<strong class="num">${quantity(r.suggestion)}</strong>`,
+        `<div class="inline">${link('/reposicion', 'Ir a reposición', 'secondary')}${link(`/planificacion?product=${r.id}`, 'Simular', 'text-link')}</div>`
+      ]), 'Sin alertas de existencias bajas.'));
+
+  if (overdueOrders.length) {
+    html += panel('Órdenes de compra vencidas',
+      table(['Orden', 'Proveedor', 'Destino', 'Fecha esperada', 'Pendiente', 'Acción'],
+        overdueOrders.map(o => [
+          `<strong>OC-${o.id}</strong>`, e(o.supplier_name), e(o.place),
+          badge(e(o.due), 'danger'), `<span class="num">${quantity(o.pending_qty)}</span>`,
+          link(`/compras?orden=${o.id}#orden`, 'Recibir o cerrar', 'secondary')
+        ])));
+  }
+
+  if (expiring.length) {
+    html += panel('Lotes vencidos y próximos a vencer (≤ 30 días)',
+      table(['SKU', 'Lote', 'Ubicación', 'Vencimiento', 'Estado', 'Saldo', 'Acción'],
+        expiring.map(r => [
+          `<strong>${e(r.sku)}</strong><small>${e(r.product_name)}</small>`,
+          `<code>${e(r.lot_code)}</code>`, e(r.place), `<span class="num">${e(r.expiry_date)}</span>`,
+          r.expired ? badge(`Vencido (${Math.abs(r.daysLeft)}d)`, 'danger') : badge(`Vence en ${r.daysLeft}d`, 'warn'),
+          `<span class="num">${quantity(r.balance)} ${e(r.unit)}</span>`,
+          editor
+            ? link(`/movimientos?kind=${r.expired ? 'adjust_out' : 'out'}&product=${r.product}&location=${r.location}&lot=${encodeURIComponent(r.lot_code)}`, r.expired ? 'Registrar baja' : 'Despachar FEFO', 'secondary')
+            : link(`/existencias?trazabilidad=${r.product}#trazabilidad`, 'Ver cadena', 'text-link')
+        ])));
+  }
+
+  if (dueCounts.length) {
+    html += panel('Conteos cíclicos vencidos',
+      table(['SKU', 'Ubicación', 'ABC', 'Política', 'Atraso', 'Acción'],
+        dueCounts.slice(0, 20).map(d => [
+          `<strong>${e(d.sku)}</strong><small>${e(d.product_name)}</small>`,
+          e(d.place), badge(e(d.abc), 'neutral'), e(d.policyName),
+          badge(`+${d.overdueDays} d`, 'danger'),
+          link(`/conteos?product=${d.product}&location=${d.location}`, 'Contar ahora', 'secondary')
+        ])));
+  }
+
+  if (pendingApprovals.length) {
+    html += panel('Propuestas de reposición pendientes de autorización',
+      table(['Propuesta', 'SKU', 'Proveedor', 'Cantidad', 'Fecha esperada', 'Acción'],
+        pendingApprovals.map(a => [
+          `#${a.id}`, `<strong>${e(a.sku)}</strong><small>${e(a.reason)}</small>`,
+          e(a.supplier_name), `<span class="num">${quantity(a.quantity)} ${e(a.unit)}</span>`,
+          `<span class="num">${e(a.due_date)}</span>`,
+          link('/reposicion', 'Revisar y autorizar', 'primary')
+        ])));
+  }
+
+  return html;
+}
 
 export function traceabilityPanels(db, q) {
   const loc = Number(q.get('location')) || 0;
@@ -232,7 +325,8 @@ export function replenishmentInboxPage(db, q, locations, editor, form) {
           hidden('policy', policy),
           'Enviar a bandeja') : '—'
       ]),
-      'No hay productos que requieran reposición bajo los parámetros actuales.'));
+      'No hay productos que requieran reposición bajo los parámetros actuales.') +
+    (!result.recommendations.length ? `<div class="empty-cta"><p class="muted">Con la cobertura actual (${coverageDays} días) todo el catálogo supera su punto de reorden.</p><div class="inline">${link(`/reposicion?location=${loc}&policy=${policy}&coverage=30`, 'Evaluar con cobertura de 30 días', 'secondary')}${link('/simulacion?source=synthetic&preset=demand_spike', 'Simular pico de demanda', 'text-link')}</div></div>` : ''));
 
   const approvalStatusBadge = st => ({
     pending: badge('Pendiente revisión', 'warn'),
@@ -325,12 +419,19 @@ export function warehousePage(db, q, products, locations, editor, form, draftPic
   if (detail) {
     const { order, lines } = detail;
     const editable = editor && !['dispatched', 'cancelled'].includes(order.status);
+    const pickScanBar = editable ? `<div class="scan-bar" data-scan-bar data-scan-mode="pick">
+      <label>Escanear código HID / GTIN / GS1-128 para validar renglón<input type="search" data-scan-input placeholder="Escanea producto o lote del pedido y pulsa Enter" autocomplete="off" maxlength="160"></label>
+      <button type="button" class="secondary" data-scan-btn>Ubicar renglón</button>
+      <span class="scan-status muted" data-scan-status aria-live="polite"></span>
+      <small class="wide muted">${e(BARCODE_DISCLAIMER)}</small>
+    </div>` : '';
     html += `<div id="pedido">${panel(`Pedido ${e(order.reference)}`,
       `<div class="notice order-summary"><div class="meta-strip"><strong>${e(order.place)}</strong>${priorityBadge(order.priority)}${pickStateBadge(order.status)}</div>
       ${order.note ? `<p class="order-note">${e(order.note)}</p>` : ''}</div>` +
+      pickScanBar +
       table(['Producto', 'Solicitado', 'Preparado', 'Disponible', 'Lotes sugeridos (FEFO/FIFO)', 'Validar cantidad'],
         lines.map(l => [
-          `<strong>${e(l.sku)}</strong><small>${e(l.product_name)}</small>`,
+          `<strong data-pick-sku="${e(l.sku)}">${e(l.sku)}</strong><small>${e(l.product_name)}</small>`,
           `<span class="num">${quantity(l.quantity)} ${e(l.unit)}</span>`,
           `<span class="num">${quantity(l.picked)}</span>`,
           `<span class="num ${l.available_stock < l.quantity ? 'delta-neg' : ''}">${quantity(l.available_stock)}</span>`,
@@ -447,6 +548,14 @@ export function forecastPage(db, q, locations) {
     </div>`);
 
   const methodOrder = ['naive', 'seasonal_naive', 'ma28', 'croston_sba', 'ses'];
+  html += `<details class="panel assumptions-box" open><summary>Supuestos estadísticos y criterio de selección</summary>
+    <dl class="facts">
+      <div><dt>Validación sin fuga</dt><dd>Orígenes móviles cronológicos<small>Mínimo 28 días previos y ≥ 8 orígenes</small></dd></div>
+      <div><dt>Selección parsimoniosa</dt><dd>MA28 y Croston-SBA núcleo<small>Seasonal Naive / SES solo si mejoran MAE ≥ 15% (≥ 12 orígenes)</small></dd></div>
+      <div><dt>Incertidumbre combinada</dt><dd>σ_LT = √(σ_d,L² + (μ_d · σ_L)²)<small>Integra error residual empírico y variabilidad de plazo del proveedor</small></dd></div>
+      <div><dt>Política de ML</dt><dd>Sin ML opaco no validado<small>Evidencia empírica UCI Online Retail (200 SKUs reales)</small></dd></div>
+    </dl>
+  </details>`;
   html += panel('Comparativa agregada por método (MAE promedio en el horizonte)',
     table(['Método', 'SKUs evaluados', 'MAE promedio', 'Sesgo promedio'],
       methodOrder.map(m => {
@@ -631,15 +740,19 @@ export function integrationsPanels(db, admin, editor, form, options = {}) {
         'Guardar perfil') + `</details>`);
   }
 
-  html += panel('Registro de sincronizaciones y recuperación',
-    table(['Run', 'Conector', 'Estado', 'Filas', 'Importadas', 'Duplicados', 'Errores', 'Responsable / Fecha'],
+  html += panel('Registro de sincronizaciones, reintentos y recuperación',
+    `<p class="muted note">API REST autenticada disponible en <code>POST /api/v1/integrations/import</code> (JSON con <code>dryRun</code> e <code>idempotencyKey</code>) y <code>GET /api/v1/integrations/runs</code>. Las importaciones de ventas POS se ejecutan en una sola transacción atómica.</p>` +
+    table(['Run', 'Conector', 'Estado', 'Filas', 'Importadas', 'Duplicados', 'Errores', 'Responsable / Fecha', 'Recuperación'],
       runs.map(r => [
         `#${r.id}${r.profile_name ? `<small>${e(r.profile_name)}</small>` : ''}`,
         badge(e(r.connector_type), 'neutral'),
         r.status === 'completed' || r.status === 'recovered' ? badge(e(r.status), 'good') : r.status === 'validated' ? badge('validado', 'neutral') : badge('fallido', 'danger'),
         `<span class="num">${r.total_rows}</span>`, `<span class="num">${r.imported_rows}</span>`,
         `<span class="num">${r.skipped_duplicates}</span>`, `<span class="num">${r.error_count}</span>`,
-        `${e(r.actor_name)}<small>${date(r.started_at)}</small>`
+        `${e(r.actor_name)}<small>${date(r.started_at)}</small>`,
+        r.status === 'failed' && r.retry_payload && editor
+          ? form('integration-retry', hidden('run_id', r.id), 'Reintentar')
+          : r.recovered_by_run ? badge(`Recuperado (#${r.recovered_by_run})`, 'good') : '<span class="muted">—</span>'
       ]), 'No se han ejecutado sincronizaciones todavía.'));
 
   return html;

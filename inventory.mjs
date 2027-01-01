@@ -339,12 +339,23 @@ function migrateV1ToV2(db) {
       payload_hash TEXT NOT NULL DEFAULT '',
       summary_json TEXT NOT NULL DEFAULT '{}',
       error_log TEXT NOT NULL DEFAULT '',
+      retry_payload TEXT NOT NULL DEFAULT '',
+      mapping_json TEXT NOT NULL DEFAULT '{}',
+      mode TEXT NOT NULL DEFAULT 'catalog',
+      recovered_by_run INTEGER,
       started_at TEXT NOT NULL,
       finished_at TEXT,
       actor INTEGER NOT NULL REFERENCES users(id)
     ) STRICT;
     CREATE INDEX IF NOT EXISTS integration_runs_profile ON integration_runs(profile_id, id DESC);
   `);
+}
+
+function ensureV2Extensions(db) {
+  addColumnIfMissing(db, 'integration_runs', 'retry_payload', "TEXT NOT NULL DEFAULT ''");
+  addColumnIfMissing(db, 'integration_runs', 'mapping_json', "TEXT NOT NULL DEFAULT '{}'");
+  addColumnIfMissing(db, 'integration_runs', 'mode', "TEXT NOT NULL DEFAULT 'catalog'");
+  addColumnIfMissing(db, 'integration_runs', 'recovered_by_run', 'INTEGER');
 }
 
 export function open(file) {
@@ -360,7 +371,7 @@ export function open(file) {
       migrateV1ToV2(db);
       db.exec(`PRAGMA user_version=${SCHEMA_VERSION}`);
     } else if (version === SCHEMA_VERSION) {
-      // Schema is already at current version.
+      ensureV2Extensions(db);
     } else {
       throw new Error('Versión de base de datos incompatible.');
     }

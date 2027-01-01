@@ -12,18 +12,19 @@
 
 ---
 
-## Key Capabilities (v2.0)
+## Key Capabilities (v2.1)
 
 | Module | Description |
 | --- | --- |
 | **Immutable Ledger & Traceability (v2)** | Atomic receipts, issues, returns, adjustments, and transfers (`BEGIN IMMEDIATE`) in SQLite WAL with **lots**, **serial numbers**, **manufacturing & expiration dates**, automatic **FEFO / FIFO** allocation, expiry alerts, and immutable sub-ledgers (`lot_ledger`, `serial_events`) linked to `operations` and `ledger`. Balances can never be edited without auditable movements. |
-| **Physical Warehouse Operations** | Structured locations with **zone, aisle, rack, position, type, and capacity** (`/almacenes`), **configurable cycle count policies** (ABC, category, location) with overdue tracking (`/conteos`), and **order picking / preparation** with FEFO/FIFO lot guidance and atomic dispatch. |
-| **HID Barcode, GTIN & GS1-128** | Native keyboard-wedge (HID) scanner support with a local **GTIN-8/12/13/14** (Modulo-10 check digit) and **GS1-128** AI parser for `(01)`, `(10)`, `(11)`, `(17)`, `(21)`, `(30)` (`/api/v1/parse-barcode`), auto-filling SKU, lot, expiry, and serial; progressive-enhancement camera scanning via native `BarcodeDetector` behind opt-in `INVENTORYOPS_ALLOW_CAMERA=1`. *(Basic local parser — not GS1-certified).* |
-| **Procurement & Suppliers** | Supplier directory and scorecards (`/proveedores`), multi-supplier SKU catalog (`supplier_products`) with **prices, currencies, MOQ, pack multiples, lead times, lead-time variability ($\sigma_L$), and supply calendars**, fulfillment history (OTIF %, fill rate %, receipt rejections/discrepancies), and **side-by-side supplier comparison**. |
-| **Advanced Demand Forecasting** | Strictly chronological, zero-leakage rolling-origin evaluation (`/pronostico`) comparing **Naive**, **Seasonal Naive (7d)**, **MA28**, **Croston-SBA**, and **SES ($\alpha=0.2$)** by category, **ADI / CV²** demand behavior (*smooth, erratic, intermittent, lumpy*), SKU, and horizon (7d/14d/28d), incorporating prediction intervals (`P50`/`P80`/`P95`) and lead-time variability ($\sigma_{LT}$). |
+| **Unified Alerts Center & Grouped Nav** | 4-domain sidebar (*Operations, Procurement, Intelligence, System*) and **Unified Alerts Center (`/alertas`)** for 1-click triage of stockout risks, overdue POs, expiring/expired lots, overdue cycle counts, and pending approvals. |
+| **Physical Warehouse Operations** | Structured locations with **zone, aisle, rack, position, type, and capacity** (`/almacenes`), **configurable cycle count policies** (ABC, category, location) with overdue tracking and lot-tracking signifiers (`/conteos`), and **order picking / preparation** with *scan-to-pick*, FEFO/FIFO guidance, and atomic dispatch. |
+| **HID Barcode, GTIN, GS1-128 & SSCC-18** | Native keyboard-wedge (HID) scanner support across Movements, Counts, PO Receipts (*scan-to-receive*), and Picking (*scan-to-pick*), with a local **GTIN-8/12/13/14**, **SSCC-18 (`AI 00`)** Modulo-10 check-digit, and **GS1-128** AI parser (`/api/v1/parse-barcode`); progressive-enhancement camera scanning via native `BarcodeDetector` behind opt-in `INVENTORYOPS_ALLOW_CAMERA=1`. *(Basic local parser — not GS1-certified).* |
+| **Procurement, Suppliers & Returns** | Supplier directory and scorecards (`/proveedores`), multi-supplier SKU catalog (`supplier_products`) with **prices, currencies, MOQ, pack multiples, lead times, lead-time variability ($\sigma_L$), and supply calendars**, receipt discrepancy/rejection tracking, **1-click supplier returns from POs**, and **side-by-side supplier comparison**. |
+| **Advanced Demand Forecasting** | Strictly chronological, zero-leakage rolling-origin evaluation (`/pronostico`) with explicit model assumptions, comparing **Naive**, **Seasonal Naive (7d)**, **MA28**, **Croston-SBA**, and **SES ($\alpha=0.2$)** by category, **ADI / CV²** demand behavior, SKU, and horizon (7d/14d/28d), incorporating prediction intervals (`P50`/`P80`/`P95`) and lead-time variability ($\sigma_{LT}$). |
 | **Optimized Procurement & Approval Inbox** | Multi-constraint optimizer (`/reposicion`) balancing **budget, MOQ, pack multiples, storage capacity, lead time, stockout risk, SKU priority, supplier selection, cost, and target service level**. Compares 4 policies and explains *how much, from whom, when, total cost, risk resolved, and binding constraints*. **Never auto-creates or transmits orders without explicit user authorization** in the approval inbox. |
 | **Business Scenario Simulator** | Discrete day-by-day policy simulator (`/simulacion`) running on clearly labeled **real historical ledger demand** or **deterministic synthetic demand/supply scenarios**, measuring **stockouts, service level, average inventory, holding cost, purchases, unmet demand, immobilized stock, expired inventory, and committed capital** vs baseline policies. |
-| **Decoupled Integrations** | Database-agnostic source & destination architecture (`/datos`): configurable column mapping, dry-run validation, duplicate detection, sync run audit logs (`integration_runs`), and recovery for **CSV**, **Excel-compatible multi-sheet SpreadsheetML (`.xls`)**, **REST API JSON v1**, **Odoo**, **ERPNext**, and **POS sales**. |
+| **Transactional Integrations & Recovery** | Database-agnostic source & destination architecture (`/datos` and `POST /api/v1/integrations/import`): configurable column mapping, dry-run validation, duplicate detection, **single-transaction atomic imports**, idempotency keys, sync run logs (`integration_runs`), and **real failed-run retry/recovery** for **CSV**, **Excel-compatible multi-sheet SpreadsheetML (`.xls`)**, **REST API JSON v1**, **Odoo**, **ERPNext**, and **POS sales**. |
 | **Security, Backups & Windows x64 Portable** | Roles (`Admin`, `Operator`, `Viewer`), `scrypt` auth, CSRF, strict CSP, automatic v1→v2 migration, SHA-256 verified backups (`backup`, `verify-backup`, `restore`), bilingual ES/EN UI with light/dark theme, and self-contained Windows x64 portable bundle with Node.js 24.24.0 + WebView2 (`InventoryOps.exe`). |
 
 ---
@@ -110,7 +111,7 @@ Authenticated via session cookie (obtained via `POST /login` with exact `Origin`
 | Method | Route | Purpose |
 | --- | --- | --- |
 | `GET` | `/api/v1/lookup` | Fast SKU / barcode lookup |
-| `GET` | `/api/v1/parse-barcode` | GTIN / GS1-128 AI parsing (lot, expiry, mfg date, serial, qty) and catalog match |
+| `GET` | `/api/v1/parse-barcode` | GTIN / GS1-128 / SSCC-18 AI parsing (lot, expiry, mfg date, serial, qty) and catalog match |
 | `GET` | `/api/v1/products` | Product catalog, traceability mode, costs, priority, and service level |
 | `GET` | `/api/v1/stock` | Current balances by product and location |
 | `GET` | `/api/v1/lots` | Active lot balances with manufacturing and expiration dates |
@@ -122,6 +123,9 @@ Authenticated via session cookie (obtained via `POST /login` with exact `Origin`
 | `GET` | `/api/v1/forecast` | Chronological multi-model forecast evaluation by horizon |
 | `GET` | `/api/v1/simulation` | Business policy simulation KPI comparison |
 | `GET` | `/api/v1/sku-series` | Per-SKU daily outbound series for interactive charts |
+| `GET` | `/api/v1/integrations/runs` | Sync run audit history and recovery status |
+| `POST` | `/api/v1/integrations/import` | Authenticated JSON import with `dryRun`, mapping, deduplication, atomic commit, and `idempotencyKey` |
+| `POST` | `/api/v1/integrations/retry` | Atomic retry and recovery of a failed integration run by `runId` |
 
 ---
 
@@ -141,7 +145,7 @@ Opaque ML is intentionally omitted because transparent statistical policies outp
 
 ## Testing, CI & Technical Decisions
 
-- **Automated test suite (`npm test`)**: **43 tests** verifying ledger & lot/serial sub-ledger immutability, FEFO/FIFO allocation, v1→v2 migration, HTTP concurrency (50 simultaneous FEFO withdrawals, receipts, transfers) and multi-thread SQLite WAL contention, GTIN/GS1-128 parsing, picking, supplier comparisons, chronological forecasting, optimization, decoupled connectors, simulation, security, and backup/restore verification.
+- **Automated test suite (`npm test`)**: **44 tests** verifying ledger & lot/serial sub-ledger immutability, FEFO/FIFO allocation, v1→v2 migration, HTTP concurrency (50 simultaneous FEFO withdrawals, receipts, transfers) and multi-thread SQLite WAL contention, GTIN/GS1-128/SSCC-18 parsing, picking, supplier comparisons, chronological forecasting, optimization, transactional connectors with retry/recovery, simulation, security, and backup/restore verification.
 - **CI (`.github/workflows/ci.yml`)**: validates the Node.js 24 contract, JS/ESM and PowerShell syntax, full test suite with coverage, clean SQLite diagnostics, and Windows x64 portable smoke tests.
 - **Web / Docker HTTPS deployment**: behind a TLS reverse proxy, set `INVENTORY_HOST=0.0.0.0`, `INVENTORYOPS_DEPLOYMENT_MODE=web`, `INVENTORYOPS_HTTPS_ONLY=1`, and `INVENTORYOPS_ALLOWED_HOSTS=<your-domain>` (keeps `127.0.0.1` and `camera=()` by default for local portable runs; camera capture is opt-in via `INVENTORYOPS_ALLOW_CAMERA=1`).
 

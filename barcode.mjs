@@ -1,10 +1,10 @@
-// Basic GTIN (8/12/13/14) and GS1-128 Application Identifier parser for HID keyboard-wedge scanners.
+// Basic GTIN (8/12/13/14), SSCC-18 (AI 00), and GS1-128 Application Identifier parser for HID keyboard-wedge scanners.
 // NOTE: This is a lightweight local parser for operational convenience; it does NOT claim GS1 certification.
 
 export const BARCODE_DISCLAIMER =
-  'Soporte básico local para lectura GTIN / GS1-128 vía lector HID de teclado (sin certificación oficial GS1).';
+  'Soporte básico local para lectura GTIN / GS1-128 / SSCC-18 vía lector HID de teclado (sin certificación oficial GS1).';
 
-export function computeGtinCheckDigit(bodyDigits) {
+export function computeMod10CheckDigit(bodyDigits) {
   const digits = String(bodyDigits ?? '');
   if (!/^[0-9]+$/.test(digits)) return null;
   let sum = 0;
@@ -15,11 +15,18 @@ export function computeGtinCheckDigit(bodyDigits) {
   return (10 - (sum % 10)) % 10;
 }
 
+export const computeGtinCheckDigit = computeMod10CheckDigit;
+
 export function validateGtin(code) {
   const clean = String(code ?? '').trim();
   if (!/^(?:[0-9]{8}|[0-9]{12}|[0-9]{13}|[0-9]{14})$/.test(clean)) return false;
-  const expected = computeGtinCheckDigit(clean.slice(0, -1));
-  return expected === Number(clean.at(-1));
+  return computeMod10CheckDigit(clean.slice(0, -1)) === Number(clean.at(-1));
+}
+
+export function validateSscc(code) {
+  const clean = String(code ?? '').trim();
+  if (!/^[0-9]{18}$/.test(clean)) return false;
+  return computeMod10CheckDigit(clean.slice(0, -1)) === Number(clean.at(-1));
 }
 
 export function gtinLookupCandidates(gtin) {
@@ -53,19 +60,20 @@ export function parseGs1Date(yymmdd) {
 }
 
 const FIXED_AIS = new Map([
-  ['01', 14],
-  ['02', 14],
-  ['11', 6],
-  ['13', 6],
-  ['15', 6],
-  ['17', 6]
+  ['00', 18], // SSCC-18 (Serial Shipping Container Code)
+  ['01', 14], // GTIN-14
+  ['02', 14], // Contained GTIN-14
+  ['11', 6],  // Production date YYMMDD
+  ['13', 6],  // Packaging date YYMMDD
+  ['15', 6],  // Best-before date YYMMDD
+  ['17', 6]   // Expiration date YYMMDD
 ]);
 
 const VARIABLE_AIS = new Map([
-  ['10', 20],
-  ['21', 20],
-  ['30', 8],
-  ['37', 8]
+  ['10', 20], // Batch / Lot number
+  ['21', 20], // Serial number
+  ['30', 8],  // Variable count
+  ['37', 8]   // Count of trade items contained in a logistic unit
 ]);
 
 function parseParenthesizedGs1(input) {
@@ -86,10 +94,9 @@ function parseParenthesizedGs1(input) {
 
 function parseRawGs1(input) {
   // Strip AIM symbology prefix (]C1 for GS1-128, ]d2 for GS1 DataMatrix, ]e0 for GS1 DataBar)
-  let str = input.replace(/^(?:\]C1|\]d2|\]e0|\]Q3)/, '').replace(/<GS>/gi, '\x1d');
-  // Require at least one recognized AI prefix (typically starts with 01/02/10/17/21 and longer than plain GTIN-14)
+  const str = input.replace(/^(?:\]C1|\]d2|\]e0|\]Q3)/, '').replace(/<GS>/gi, '\x1d');
   if (str.length <= 14 && !str.includes('\x1d')) return null;
-  if (!/^(?:01|02|10|11|15|17|21|30|37)/.test(str)) return null;
+  if (!/^(?:00|01|02|10|11|15|17|21|30|37)/.test(str)) return null;
   const ais = {};
   let pos = 0;
   let guard = 0;
@@ -119,13 +126,12 @@ function parseRawGs1(input) {
 
 export function parseBarcode(rawInput) {
   const raw = String(rawInput ?? '').trim();
-  if (!raw) {
-    return {
-      raw: '', format: 'empty', gtin: null, gtinValid: false, lookupCandidates: [],
-      lotCode: null, serialCode: null, mfgDate: null, expiryDate: null, quantity: null,
-      ais: {}, certified: false, disclaimer: BARCODE_DISCLAIMER
-    };
-  }
+  const base = {
+    raw, format: 'empty', gtin: null, gtinValid: false, sscc: null, ssccValid: false,
+    lookupCandidates: [], lotCode: null, serialCode: null, mfgDate: null, expiryDate: null,
+    quantity: null, ais: {}, certified: false, disclaimer: BARCODE_DISCLAIMER
+  };
+  if (!raw) return base;
 
   let ais = null;
   if (raw.includes('(') && raw.includes(')')) {
@@ -136,61 +142,52 @@ export function parseBarcode(rawInput) {
   }
 
   if (ais) {
+    const sscc = ais['00'] ?? null;
     const gtin = ais['01'] ?? ais['02'] ?? null;
-    const gtinValid = gtin ? validateGtin(gtin) : false;
     const mfgDate = parseGs1Date(ais['11'] ?? ais['13']);
     const expiryDate = parseGs1Date(ais['17'] ?? ais['15']);
     const qtyRaw = ais['30'] ?? ais['37'] ?? null;
     const quantity = qtyRaw && /^[0-9]+$/.test(qtyRaw) ? Number(qtyRaw) : null;
     return {
-      raw,
+      ...base,
       format: 'gs1-128',
       gtin,
-      gtinValid,
-      lookupCandidates: gtin ? gtinLookupCandidates(gtin) : [raw],
+      gtinValid: gtin ? validateGtin(gtin) : false,
+      sscc,
+      ssccValid: sscc ? validateSscc(sscc) : false,
+      lookupCandidates: gtin ? gtinLookupCandidates(gtin) : (sscc ? [sscc] : [raw]),
       lotCode: ais['10'] ?? null,
       serialCode: ais['21'] ?? null,
       mfgDate,
       expiryDate,
       quantity,
-      ais,
-      certified: false,
-      disclaimer: BARCODE_DISCLAIMER
+      ais
     };
   }
 
   const stripped = raw.replace(/^(?:\]E0|\]C0)/, '');
+  if (/^[0-9]{18}$/.test(stripped)) {
+    return {
+      ...base,
+      format: 'sscc',
+      sscc: stripped,
+      ssccValid: validateSscc(stripped),
+      lookupCandidates: [stripped]
+    };
+  }
   if (/^(?:[0-9]{8}|[0-9]{12}|[0-9]{13}|[0-9]{14})$/.test(stripped)) {
     return {
-      raw,
+      ...base,
       format: 'gtin',
       gtin: stripped,
       gtinValid: validateGtin(stripped),
-      lookupCandidates: gtinLookupCandidates(stripped),
-      lotCode: null,
-      serialCode: null,
-      mfgDate: null,
-      expiryDate: null,
-      quantity: null,
-      ais: {},
-      certified: false,
-      disclaimer: BARCODE_DISCLAIMER
+      lookupCandidates: gtinLookupCandidates(stripped)
     };
   }
 
   return {
-    raw,
+    ...base,
     format: 'plain',
-    gtin: null,
-    gtinValid: false,
-    lookupCandidates: [raw],
-    lotCode: null,
-    serialCode: null,
-    mfgDate: null,
-    expiryDate: null,
-    quantity: null,
-    ais: {},
-    certified: false,
-    disclaimer: BARCODE_DISCLAIMER
+    lookupCandidates: [raw]
   };
 }

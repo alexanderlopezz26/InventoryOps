@@ -12,18 +12,19 @@
 
 ---
 
-## Capacidades principales (v2.0)
+## Capacidades principales (v2.1)
 
 | Módulo | Descripción |
 | --- | --- |
 | **Libro inmutable y trazabilidad (v2)** | Entradas, salidas, devoluciones, ajustes y transferencias atómicas (`BEGIN IMMEDIATE`) en SQLite WAL con **lotes**, **números de serie**, **fechas de fabricación y vencimiento**, asignación automática **FEFO / FIFO**, alertas de caducidad y sub-libros inmutables (`lot_ledger`, `serial_events`) ligados a `operations` y `ledger`. Ningún saldo se altera sin movimiento auditable. |
-| **Gestión física de almacén** | Ubicaciones con **zona, pasillo, rack, posición, tipo y capacidad** (`/almacenes`), **políticas configurables de conteo cíclico** (ABC, categoría, ubicación) con detección de vencidos (`/conteos`), **preparación de pedidos y picking** con sugerencia FEFO/FIFO y despacho atómico. |
-| **Escaneo HID, GTIN y GS1-128** | Soporte nativo para lectores de códigos de barras por teclado (HID) con parser local de **GTIN-8/12/13/14** (dígito verificador Módulo 10) e identificadores **GS1-128** `(01)`, `(10)`, `(11)`, `(17)`, `(21)`, `(30)` (`/api/v1/parse-barcode`), autocompletando producto, lote, vencimiento y serie; soporte progresivo opcional para cámara (`BarcodeDetector`, bajo `INVENTORYOPS_ALLOW_CAMERA=1`). *(Parser local básico, sin certificación oficial GS1).* |
-| **Abastecimiento y proveedores** | Directorio y scorecard de proveedores (`/proveedores`), catálogo multi-proveedor (`supplier_products`) con **precios, monedas, MOQ, múltiplos de empaque, plazos, variabilidad $\sigma_L$ y calendarios de pedido/entrega**, historial de cumplimiento (OTIF %, fill rate %, diferencias/rechazos en recepciones) y **comparación de proveedores por producto**. |
-| **Planificación avanzada de demanda** | Evaluación cronológica estricta sin fuga temporal (`/pronostico`) comparando **Naive**, **Seasonal Naive (7d)**, **MA28**, **Croston-SBA** y **SES ($\alpha=0.2$)** por categoría, comportamiento **ADI / CV²** (*smooth, erratic, intermittent, lumpy*), SKU y horizonte (7d/14d/28d), incorporando incertidumbre (`P50`/`P80`/`P95`) y variabilidad del plazo ($\sigma_{LT}$). |
+| **Centro de alertas y navegación por dominios** | Barra lateral organizada en 4 dominios (*Operación, Abastecimiento, Inteligencia, Sistema*) y **Centro de Alertas unificado (`/alertas`)** para triaje en 1 clic de desabastos, órdenes vencidas, lotes por vencer/vencidos, conteos cíclicos atrasados y aprobaciones pendientes. |
+| **Gestión física de almacén** | Ubicaciones con **zona, pasillo, rack, posición, tipo y capacidad** (`/almacenes`), **políticas configurables de conteo cíclico** (ABC, categoría, ubicación) con detección de vencidos e indicadores de trazabilidad en lote (`/conteos`), y **preparación de pedidos / picking** con escaneo directo (*scan-to-pick*), sugerencia FEFO/FIFO y despacho atómico. |
+| **Escaneo HID, GTIN, GS1-128 y SSCC-18** | Soporte nativo para lectores HID de teclado en Movimientos, Conteos, Recepciones (*scan-to-receive*) y Picking (*scan-to-pick*), con parser local de **GTIN-8/12/13/14**, **SSCC-18 (`AI 00`)** con dígito verificador Módulo 10 e identificadores **GS1-128** `(01)`, `(10)`, `(11)`, `(17)`, `(21)`, `(30)` (`/api/v1/parse-barcode`); cámara progresiva opcional vía `BarcodeDetector` (`INVENTORYOPS_ALLOW_CAMERA=1`). *(Parser local básico, sin certificación oficial GS1).* |
+| **Abastecimiento, proveedores y devoluciones** | Directorio y scorecard de proveedores (`/proveedores`), catálogo multi-proveedor (`supplier_products`) con **precios, monedas, MOQ, múltiplos de empaque, plazos, variabilidad $\sigma_L$ y calendarios de pedido/entrega**, recepciones parciales con diferencias/rechazos, **devoluciones a proveedor desde la OC** y **comparación de proveedores por producto**. |
+| **Planificación avanzada de demanda** | Evaluación cronológica estricta sin fuga temporal (`/pronostico`) con panel explícito de supuestos estadísticos, comparando **Naive**, **Seasonal Naive (7d)**, **MA28**, **Croston-SBA** y **SES ($\alpha=0.2$)** por categoría, comportamiento **ADI / CV²**, SKU y horizonte (7d/14d/28d), incorporando incertidumbre (`P50`/`P80`/`P95`) y variabilidad del plazo ($\sigma_{LT}$). |
 | **Compras optimizadas y bandeja de reposición** | Optimizador multi-restricción (`/reposicion`) considerando **presupuesto, MOQ, múltiplos, capacidad de almacenamiento, plazo, riesgo de desabasto, prioridad de SKU, proveedor, costo y nivel de servicio**. Compara 4 políticas y muestra *cuánto, a quién, cuándo, cuánto costará, qué riesgo resuelve y qué restricciones aplican*. **Nunca genera ni envía órdenes automáticamente sin autorización explícita** en la bandeja de aprobación. |
 | **Simulador de escenarios de negocio** | Simulador discreto día a día (`/simulacion`) con datos **históricos reales** o **sintéticos deterministas claramente identificados**, midiendo **stockouts, nivel de servicio, inventario promedio, coste de almacenamiento, compras, demanda no atendida, productos inmovilizados, inventario vencido y capital comprometido** frente a políticas baseline. |
-| **Integraciones desacopladas** | Arquitectura de fuentes y destinos desacoplada del motor SQLite (`/datos`): mapeo configurable de columnas, validación *dry-run*, detección de duplicados, registro de ejecuciones (`integration_runs`) y recuperación para **CSV**, **Excel compatible (SpreadsheetML `.xls` multi-hoja)**, **REST API JSON v1**, **Odoo**, **ERPNext** y **ventas POS**. |
+| **Integraciones transaccionales y recuperación** | Arquitectura de fuentes y destinos desacoplada del motor SQLite (`/datos` y `POST /api/v1/integrations/import`): mapeo configurable, validación *dry-run*, deduplicación, **importación atómica transaccional**, idempotencia, bitácora (`integration_runs`) y **reintento/recuperación real de corridas fallidas** para **CSV**, **Excel compatible (SpreadsheetML `.xls` multi-hoja)**, **REST API JSON v1**, **Odoo**, **ERPNext** y **ventas POS**. |
 | **Seguridad, respaldos y portable Windows x64** | Roles (`Administrador`, `Operador`, `Consulta`), contraseñas `scrypt`, CSRF, CSP estricta, migración automática v1→v2, respaldos verificados con SHA-256 (`backup`, `verify-backup`, `restore`), interfaz bilingüe ES/EN con modo claro/oscuro y paquete portable con Node.js 24.24.0 + WebView2 (`InventoryOps.exe`). |
 
 ---
@@ -110,7 +111,7 @@ Autenticada con cookie de sesión (obtenida vía `POST /login` con cabecera `Ori
 | Método | Ruta | Propósito |
 | --- | --- | --- |
 | `GET` | `/api/v1/lookup` | Búsqueda rápida por SKU o código de barras |
-| `GET` | `/api/v1/parse-barcode` | Análisis GTIN / GS1-128 (lote, vencimiento, fabricación, serie, cantidad) y resolución en catálogo |
+| `GET` | `/api/v1/parse-barcode` | Análisis GTIN / GS1-128 / SSCC-18 (lote, vencimiento, fabricación, serie, cantidad) y resolución en catálogo |
 | `GET` | `/api/v1/products` | Catálogo de productos, trazabilidad, costos, prioridad y nivel de servicio |
 | `GET` | `/api/v1/stock` | Saldos vigentes por producto y ubicación |
 | `GET` | `/api/v1/lots` | Saldos vigentes por lote con fechas de fabricación y vencimiento |
@@ -122,6 +123,9 @@ Autenticada con cookie de sesión (obtenida vía `POST /login` con cabecera `Ori
 | `GET` | `/api/v1/forecast` | Evaluación cronológica comparativa de pronósticos por horizonte |
 | `GET` | `/api/v1/simulation` | Resultados comparativos de políticas en el simulador de negocio |
 | `GET` | `/api/v1/sku-series` | Serie diaria de salidas por SKU para gráficas interactivas |
+| `GET` | `/api/v1/integrations/runs` | Historial de ejecuciones de integración y estado de recuperación |
+| `POST` | `/api/v1/integrations/import` | Importación JSON autenticada con `dryRun`, mapeo, deduplicación, transacción atómica e `idempotencyKey` |
+| `POST` | `/api/v1/integrations/retry` | Reintento y recuperación atómica de una ejecución fallida por `runId` |
 
 ---
 
@@ -141,7 +145,7 @@ No se introduce ML opaco porque las políticas estadísticas transparentes super
 
 ## Pruebas, CI y decisiones técnicas
 
-- **Suite automatizada (`npm test`)**: **43 pruebas** verificando integridad de libro y sub-libros de lotes/series, asignación FEFO/FIFO, migración v1→v2, concurrencia HTTP (50 retiros FEFO simultáneos, recepciones, transferencias) y contención multi-hilo SQLite WAL, escaneo GTIN/GS1-128, picking, proveedores, pronósticos, optimización, conectores desacoplados, simulador, seguridad y recuperación de respaldos.
+- **Suite automatizada (`npm test`)**: **44 pruebas** verificando integridad de libro y sub-libros de lotes/series, asignación FEFO/FIFO, migración v1→v2, concurrencia HTTP (50 retiros FEFO simultáneos, recepciones, transferencias) y contención multi-hilo SQLite WAL, escaneo GTIN/GS1-128/SSCC-18, picking, proveedores, pronósticos, optimización, conectores transaccionales con reintento/recuperación, simulador, seguridad y recuperación de respaldos.
 - **CI (`.github/workflows/ci.yml`)**: verifica contrato de Node.js 24, sintaxis de todos los scripts JS/ESM y PowerShell, suite completa con cobertura, diagnóstico SQLite limpio y smoke test del paquete portable Windows x64.
 - **Despliegue web / Docker con HTTPS**: detrás de un proxy TLS, configura `INVENTORY_HOST=0.0.0.0`, `INVENTORYOPS_DEPLOYMENT_MODE=web`, `INVENTORYOPS_HTTPS_ONLY=1` e `INVENTORYOPS_ALLOWED_HOSTS=<tu-dominio>` (mantiene `127.0.0.1` y `camera=()` por defecto en el portable; cámara opt-in mediante `INVENTORYOPS_ALLOW_CAMERA=1`).
 

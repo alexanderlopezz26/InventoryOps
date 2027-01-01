@@ -21,6 +21,8 @@
       'camera.close': 'Cerrar cámara',
       'camera.hint': 'Apunta al código de barras GTIN o GS1-128…',
       'camera.blocked': 'Cámara no disponible o bloqueada por política. Usa un lector HID de teclado.',
+      'scan.pick_no_match': 'El producto escaneado no pertenece a este pedido.',
+      'scan.receive_no_match': 'El producto no coincide con un renglón pendiente de esta orden.',
     },
     en: {
       'selector.language': 'Language',
@@ -38,6 +40,8 @@
       'camera.close': 'Close camera',
       'camera.hint': 'Point camera at a GTIN or GS1-128 barcode…',
       'camera.blocked': 'Camera unavailable or blocked by policy. Use a keyboard-wedge HID scanner.',
+      'scan.pick_no_match': 'The scanned product does not belong to this pick order.',
+      'scan.receive_no_match': 'The scanned product does not match an open line on this order.',
     },
   };
 
@@ -590,6 +594,28 @@
     'Políticas de conteo cíclico': 'Cycle count policies',
     'Contar ahora': 'Count now',
     'Soporte básico local para lectura GTIN / GS1-128 vía lector HID de teclado (sin certificación oficial GS1).': 'Basic local GTIN / GS1-128 parser for HID keyboard-wedge scanners (not GS1-certified).',
+    'Soporte básico local para lectura GTIN / GS1-128 / SSCC-18 vía lector HID de teclado (sin certificación oficial GS1).': 'Basic local GTIN / GS1-128 / SSCC-18 parser for HID keyboard-wedge scanners (not GS1-certified).',
+    'Operación': 'Operations',
+    'Abastecimiento': 'Procurement',
+    'Inteligencia': 'Intelligence',
+    'Sistema': 'System',
+    'Alertas': 'Alerts',
+    'Centro unificado de triaje para desabastos, órdenes vencidas, lotes FEFO y conteos.': 'Unified triage center for stockouts, overdue orders, FEFO lots, and cycle counts.',
+    'Riesgo / stock bajo': 'Risk / low stock',
+    'Órdenes vencidas': 'Overdue orders',
+    'Lotes por vencer / vencidos': 'Expiring / expired lots',
+    'Conteos y aprobaciones': 'Counts & approvals',
+    'Riesgo de desabasto y existencias bajas': 'Stockout risk & low stock',
+    'Órdenes de compra vencidas': 'Overdue purchase orders',
+    'Lotes vencidos y próximos a vencer (≤ 30 días)': 'Expired & expiring lots (≤ 30 days)',
+    'Propuestas de reposición pendientes de autorización': 'Replenishment proposals pending authorization',
+    'Supuestos estadísticos y criterio de selección': 'Statistical assumptions & selection criteria',
+    'Registro de sincronizaciones, reintentos y recuperación': 'Sync log, retries & recovery',
+    'Reintentar': 'Retry',
+    'Registrar devolución': 'Record return',
+    'Evaluar con cobertura de 30 días': 'Evaluate with 30-day coverage',
+    'Simular pico de demanda': 'Simulate demand spike',
+    'Ubicar renglón': 'Locate line',
   };
 
   const PHRASE_PATTERNS = [

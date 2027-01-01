@@ -286,7 +286,7 @@ export function supplierReplenishmentGroups(rows) {
 
 export function locationCountSheet(db, location, search = '', hideZero = false, limit = 50) {
   const clean = String(search ?? '').trim().toLocaleLowerCase('es');
-  const rows = all(db, `SELECT p.id,p.sku,p.name,p.barcode,u.name AS unit,
+  const rows = all(db, `SELECT p.id,p.sku,p.name,p.barcode,p.tracking_mode,p.allocation_policy,u.name AS unit,
     COALESCE(s.balance,0) AS balance, COALESCE(s.version,0) AS version
     FROM products p JOIN units u ON u.id=p.unit
     LEFT JOIN stock s ON s.product=p.id AND s.location=?

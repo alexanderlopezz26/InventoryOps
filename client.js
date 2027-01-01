@@ -167,15 +167,18 @@ if (file) {
 }
 
 for (const bar of document.querySelectorAll('[data-scan-bar]')) {
+  const mode = bar.dataset.scanMode || 'move';
   const input = bar.querySelector('[data-scan-input]');
   const btn = bar.querySelector('[data-scan-btn]');
   const camBtn = bar.querySelector('[data-camera-scan-btn]');
   const status = bar.querySelector('[data-scan-status]');
   const panel = bar.closest('section') ?? document;
-  const form = panel.querySelector('form[data-movement], form.filters');
+  const form = panel.querySelector('form[action="/receive"], form[data-movement], form.filters');
   const productSelect = form?.elements?.product;
+  const lineSelect = form?.elements?.line;
   const locationSelect = form?.elements?.location;
-  if (!input || !productSelect) continue;
+  if (!input) continue;
+  if (mode === 'move' && !productSelect) continue;
   const lookup = async () => {
     const q = input.value.trim();
     if (!q) return;
@@ -189,30 +192,80 @@ for (const bar of document.querySelectorAll('[data-scan-bar]')) {
       const parsed = payload.parsed || {};
       const first = payload.data?.[0];
 
-      // Auto-populate GS1-128 extracted lot, expiry, mfg date, serial, and quantity when present
-      if (parsed.lotCode && form.elements.lot_code) form.elements.lot_code.value = parsed.lotCode;
-      if (parsed.mfgDate && form.elements.mfg_date) form.elements.mfg_date.value = parsed.mfgDate;
-      if (parsed.expiryDate && form.elements.expiry_date) form.elements.expiry_date.value = parsed.expiryDate;
-      if (parsed.serialCode && form.elements.serial_codes) form.elements.serial_codes.value = parsed.serialCode;
-      if (parsed.quantity && form.elements.quantity && !form.elements.quantity.value) form.elements.quantity.value = String(parsed.quantity);
+      const gs1Tags = [
+        parsed.format === 'gs1-128' ? 'GS1-128' : null,
+        parsed.sscc ? `SSCC ${parsed.sscc}${parsed.ssccValid ? '' : ' (?)'}` : null,
+        parsed.lotCode ? `Lote ${parsed.lotCode}` : null,
+        parsed.expiryDate ? `Vence ${parsed.expiryDate}` : null,
+        parsed.serialCode ? `Serie ${parsed.serialCode}` : null
+      ].filter(Boolean).join(' · ');
 
+      // Mode 1: Pick order line scan (/almacenes)
+      if (mode === 'pick') {
+        const sku = first?.sku || q.toUpperCase();
+        panel.querySelectorAll('.pick-row-match').forEach(el => el.classList.remove('pick-row-match'));
+        const skuNode = [...panel.querySelectorAll('[data-pick-sku]')].find(el => el.dataset.pickSku.toUpperCase() === sku.toUpperCase());
+        if (!skuNode) {
+          status.textContent = tr('scan.pick_no_match', 'El producto escaneado no pertenece a este pedido.');
+          return;
+        }
+        const row = skuNode.closest('tr');
+        row?.classList.add('pick-row-match');
+        const pickedInput = row?.querySelector('input[name="picked"]');
+        const lotSelect = row?.querySelector('select[name="lot_id"]');
+        if (parsed.lotCode && lotSelect) {
+          const opt = [...lotSelect.options].find(o => o.textContent.toUpperCase().includes(parsed.lotCode.toUpperCase()));
+          if (opt) lotSelect.value = opt.value;
+        }
+        if (parsed.quantity && pickedInput) pickedInput.value = String(parsed.quantity);
+        pickedInput?.focus();
+        status.textContent = `${sku}${gs1Tags ? ' · ' + gs1Tags : ''}`;
+        return;
+      }
+
+      // Auto-populate GS1-128 / SSCC-18 extracted fields on movement or receipt forms
+      if (form) {
+        if (parsed.lotCode && form.elements.lot_code) form.elements.lot_code.value = parsed.lotCode;
+        if (parsed.mfgDate && form.elements.mfg_date) form.elements.mfg_date.value = parsed.mfgDate;
+        if (parsed.expiryDate && form.elements.expiry_date) form.elements.expiry_date.value = parsed.expiryDate;
+        if (parsed.serialCode && form.elements.serial_codes) form.elements.serial_codes.value = parsed.serialCode;
+        if (parsed.quantity && form.elements.quantity && !form.elements.quantity.value) form.elements.quantity.value = String(parsed.quantity);
+        if (parsed.sscc && form.elements.note && !form.elements.note.value.includes(parsed.sscc)) {
+          form.elements.note.value = form.elements.note.value
+            ? `${form.elements.note.value} · SSCC:${parsed.sscc}`
+            : `SSCC:${parsed.sscc}`;
+        }
+      }
+
+      // Mode 2: PO Receipt scan (/compras)
+      if (mode === 'receive' && lineSelect) {
+        if (!first && parsed.sscc) {
+          status.textContent = gs1Tags || `SSCC ${parsed.sscc}`;
+          form?.elements?.note?.focus();
+          return;
+        }
+        const sku = first?.sku || q.toUpperCase();
+        const opt = [...lineSelect.options].find(o => o.textContent.toUpperCase().startsWith(sku.toUpperCase() + ' '));
+        if (!opt) {
+          status.textContent = tr('scan.receive_no_match', 'El producto no coincide con un renglón pendiente de esta orden.');
+          return;
+        }
+        lineSelect.value = opt.value;
+        status.textContent = `${first ? first.sku + ' · ' + first.name : sku}${gs1Tags ? ' · ' + gs1Tags : ''}`;
+        form?.elements?.quantity?.focus();
+        return;
+      }
+
+      // Mode 3: Movements / Counts scan
       if (!first) {
-        status.textContent = parsed.format === 'gs1-128'
-          ? `${tr('scan.no_match', 'Sin coincidencias.')} (GS1-128: ${[parsed.lotCode && 'Lote ' + parsed.lotCode, parsed.expiryDate && 'Vence ' + parsed.expiryDate].filter(Boolean).join(', ')})`
-          : tr('scan.no_match', 'Sin coincidencias.');
+        status.textContent = gs1Tags ? `${tr('scan.no_match', 'Sin coincidencias.')} (${gs1Tags})` : tr('scan.no_match', 'Sin coincidencias.');
         return;
       }
       productSelect.value = String(first.id);
       const qty = first.balance / (payload.quantityScale || 1000);
       const extra = payload.data.length > 1 && !payload.exact ? ` (+${payload.data.length - 1})` : '';
-      const gs1Tags = [
-        parsed.format === 'gs1-128' ? 'GS1-128' : null,
-        parsed.lotCode ? `Lote ${parsed.lotCode}` : null,
-        parsed.expiryDate ? `Vence ${parsed.expiryDate}` : null,
-        parsed.serialCode ? `Serie ${parsed.serialCode}` : null
-      ].filter(Boolean).join(' · ');
       status.textContent = `${first.sku} · ${first.name} · ${tr('scan.balance', 'Saldo:')} ${qty} ${first.unit}${extra}${gs1Tags ? ' · ' + gs1Tags : ''}`;
-      if (form.elements.quantity) {
+      if (form?.elements?.quantity) {
         form.elements.quantity.focus();
       } else {
         productSelect.focus();
