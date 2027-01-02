@@ -566,7 +566,7 @@ export function server(db, options = {}) {
           throw new InputError('Se requiere clave de acceso remoto.', 401);
         }
         if (request.method === 'GET') {
-          return send(response, 200, JSON.stringify(readUiPrefs()), 'application/json; charset=utf-8');
+          return sendResponse(response, 200, JSON.stringify(readUiPrefs()), 'application/json; charset=utf-8');
         }
         if (request.method === 'POST') {
           if (request.headers.origin !== origin) throw new InputError('Origen del formulario inválido.', 403);
@@ -574,7 +574,7 @@ export function server(db, options = {}) {
           let body;
           try { body = JSON.parse(raw); } catch { throw new InputError('JSON de configuración inválido.', 400); }
           const saved = writeUiPrefs(body ?? {});
-          return send(response, 200, JSON.stringify(saved), 'application/json; charset=utf-8');
+          return sendResponse(response, 200, JSON.stringify(saved), 'application/json; charset=utf-8');
         }
       }
 
@@ -590,7 +590,7 @@ export function server(db, options = {}) {
           const candidate = typeof input.remote_key === 'string' ? input.remote_key.trim() : '';
           const computed = hashRemoteKey(candidate, remote.saltHex);
           if (!candidate || !safeEqual(computed, remote.hashHex)) {
-            return send(response, 401, remoteGate('Clave de acceso remoto incorrecta.', remote.host));
+            return sendResponse(response, 401, remoteGate('Clave de acceso remoto incorrecta.', remote.host));
           }
           clearAttempts();
           const nowTs = Date.now();
@@ -600,10 +600,10 @@ export function server(db, options = {}) {
           if (remoteSessions.size >= 256) remoteSessions.delete(remoteSessions.keys().next().value);
           const newRemoteToken = randomBytes(32).toString('hex');
           remoteSessions.set(digest(newRemoteToken), nowTs + remoteSessionTime);
-          return redirect(response, '/', cookie(newRemoteToken, remoteSessionTime / 1000, true, 'inventory_remote'));
+          return redirectResponse(response, '/', cookie(newRemoteToken, remoteSessionTime / 1000, true, 'inventory_remote'));
         }
         if (path.startsWith('/api/')) throw new InputError('Se requiere clave de acceso remoto.', 401);
-        if (request.method === 'GET') return send(response, 200, remoteGate('', remote.host));
+        if (request.method === 'GET') return sendResponse(response, 200, remoteGate('', remote.host));
         throw new InputError('Valida primero la clave de acceso remoto.', 403);
       }
 
@@ -653,7 +653,7 @@ export function server(db, options = {}) {
         return redirectResponse(response, '/', cookie(newToken, sessionTime / 1000, isRemote || httpsOnly));
       }
       if (path === '/setup' || path === '/login') {
-        const clearAttempts = attempt(request);
+        const clearAttempts = attempt(request, 'login', isRemote);
         const name = str(input.name, 'Usuario', 64);
         let id;
         if (path === '/setup') {
@@ -768,7 +768,7 @@ export function server(db, options = {}) {
           });
         });
       } else result = mutate(db, user, action, input);
-      if (['user-password', 'user-status'].includes(action) && user.id === result.id) return redirect(response, '/', cookie('', 0, isRemote));
+      if (['user-password', 'user-status'].includes(action) && user.id === result.id) return redirectResponse(response, '/', cookie('', 0, isRemote || httpsOnly));
       let target = action === 'move' && input.kind === 'count' ? '/conteos' : destination[action];
       const query = new URLSearchParams({ guardado: '1' });
       if (action === 'order') query.set('orden', result.id);
@@ -797,9 +797,9 @@ export function server(db, options = {}) {
         constraint ? 'El registro coincide con uno existente o no cumple una regla de integridad.' :
         busy ? 'La base de datos está ocupada. Vuelve a intentar.' : 'Ocurrió un error interno. Vuelve a intentar.';
       if (status === 500) console.error('Error interno de aplicación.', error.code ?? error.name);
-      if (path?.startsWith('/api/')) return send(response, status, JSON.stringify({ error: message }), 'application/json; charset=utf-8');
-      if (path === '/remote-auth') return send(response, status, remoteGate(message, remote.host));
-      if (path === '/login' || path === '/setup' || path === '/demo-login') return send(response, status, login(!one(db, 'SELECT 1 FROM users LIMIT 1'), message, demoMode));
+      if (path?.startsWith('/api/')) return sendResponse(response, status, JSON.stringify({ error: message }), 'application/json; charset=utf-8');
+      if (path === '/remote-auth') return sendResponse(response, status, remoteGate(message, remote.host));
+      if (path === '/login' || path === '/setup' || path === '/demo-login') return sendResponse(response, status, login(!one(db, 'SELECT 1 FROM users LIMIT 1'), message, demoMode));
       if (user && action && Object.hasOwn(destination, action) && status !== 403 && status !== 500) {
         delete input.password;
         const back = action === 'move' && input.kind === 'count' ? '/conteos' : destination[action];
@@ -808,14 +808,14 @@ export function server(db, options = {}) {
           backUrl.searchParams.set('modo', 'lote');
           if (input.location) backUrl.searchParams.set('location', input.location);
         }
-        return send(response, status, page(db, user, backUrl, csrf, {
+        return sendResponse(response, status, page(db, user, backUrl, csrf, {
           error: message, status, action, values: input, order: input.order ?? input.id
         }));
       }
       if (String(request.headers.accept ?? '').includes('text/html')) {
-        return send(response, status, errorPage(status, message));
+        return sendResponse(response, status, errorPage(status, message));
       }
-      return send(response, status, message, 'text/plain; charset=utf-8');
+      return sendResponse(response, status, message, 'text/plain; charset=utf-8');
     }
   });
   return service;

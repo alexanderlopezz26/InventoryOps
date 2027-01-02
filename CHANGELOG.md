@@ -2,6 +2,13 @@
 
 All notable changes to **InventoryOps** are documented in this file. Prebuilt Windows x64 portable archives are published under [GitHub Releases](https://github.com/alexanderlopezz26/InventoryOps/releases).
 
+## v2.1.1 — 2027-01-01
+
+### Fixed & Hardened
+- **Remote Rate-Limiting & Consistent HTTPS Security Headers (`app.mjs`)**: scoped `/login` and `/setup` rate-limit buckets by `CF-Connecting-IP` when accessed through a verified Cloudflare Tunnel (`isRemote`), preserved the `Secure` cookie attribute on self password/status invalidations under `INVENTORYOPS_HTTPS_ONLY=1`, and ensured HSTS and `Permissions-Policy` headers are emitted consistently across remote-gate, preference, and error responses.
+- **Complete ES/EN UI & API Error Internationalization (`i18n.js`)**: added 49 missing English translations covering v2.1 operational views (alerts, forecast assumptions, integrations, suppliers, cycle counts, setup) and authenticated integration `InputError` responses.
+- **Supply Chain & Packaging Hygiene (`.github/workflows/release.yml`, `scripts/build_portable_windows.ps1`, `SECURITY.md`)**: added CycloneDX 1.5 SBOM generation (`InventoryOps-sbom.cdx.json`) and GitHub Actions build provenance attestation (`actions/attest-build-provenance@v2`) to the release pipeline, documented Windows SmartScreen / SHA-256 verification in `README-PORTABLE.txt`, and updated `SECURITY.md` supported version to `2.1.x`.
+
 ## v2.1.0 — 2027-01-01
 
 ### Added & Improved

@@ -60,6 +60,9 @@ test('i18n translates dynamic patterns, backend errors, and interpolated labels 
     ['Usuario o contraseña incorrectos.', 'Invalid username or password.'],
     ['Estado de la base de datos', 'Database status'],
     ['Volver al inicio', 'Back to home'],
+    ['Todas las existencias, órdenes abiertas, lotes FEFO y conteos cíclicos están al día.', 'All stock balances, open orders, FEFO lots, and cycle counts are up to date.'],
+    ['Solo un administrador puede importar catálogos externos.', 'Only an administrator can import external catalogs.'],
+    ['Tu rol no permite ejecutar integraciones.', 'Your role does not permit running integrations.'],
   ];
   for (const [es, expectedEn] of samples) {
     assert.equal(translateText(es, 'en'), expectedEn);

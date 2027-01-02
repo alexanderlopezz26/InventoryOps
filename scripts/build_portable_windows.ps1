@@ -254,7 +254,13 @@ try {
         "Acceso remoto opcional (Cloudflare Quick Tunnel):",
         "  Desactivado por defecto (solo 127.0.0.1). Coloca un binario firmado de cloudflared.exe en tools\",
         "  o instalalo en el sistema, y usa el menu de bandeja -> Acceso remoto (Cloudflare) para abrir",
-        "  un tunel HTTPS protegido con una clave criptografica de 256 bits + inicio de sesion normal."
+        "  un tunel HTTPS protegido con una clave criptografica de 256 bits + inicio de sesion normal.",
+        "",
+        "Verificacion de integridad y aviso de Windows SmartScreen:",
+        "  InventoryOps.exe es una distribucion de codigo abierto sin certificado comercial de firma de codigo,",
+        "  por lo que Windows Defender SmartScreen puede mostrar un aviso en el primer inicio ('Mas informacion'",
+        "  -> 'Ejecutar de todas formas'). Verifica siempre el archivo .sha256 de la release oficial en GitHub",
+        "  antes de ejecutarlo (PowerShell: Get-FileHash InventoryOps-Portable-Windows-x64.zip -Algorithm SHA256)."
     )
     [IO.File]::WriteAllLines((Join-Path $packageRoot "README-PORTABLE.txt"), $readmeLines, [Text.Encoding]::UTF8)
 
