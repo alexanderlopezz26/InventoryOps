@@ -230,6 +230,20 @@ test('INVENTORYOPS_HTTPS_ONLY=1 redirects plain HTTP, sets HSTS and Secure cooki
   assert.equal(setup.headers['cross-origin-opener-policy'], 'same-origin');
   const setCookie = setup.headers['set-cookie']?.[0] ?? '';
   assert.match(setCookie, /HttpOnly; SameSite=Strict;.*Secure/);
+
+  // Error responses under HTTPS-only preserve HSTS and security headers.
+  const badLogin = await sendRaw(port, {
+    method: 'POST', path: '/login',
+    headers: {
+      Host: 'inv.example.com',
+      Origin: 'https://inv.example.com',
+      'X-Forwarded-Proto': 'https',
+      'Content-Type': 'application/x-www-form-urlencoded'
+    },
+    body: new URLSearchParams({ name: 'WebAdmin', password: 'WrongPassword123!' }).toString()
+  });
+  assert.equal(badLogin.status, 401);
+  assert.match(badLogin.headers['strict-transport-security'], /max-age=31536000/);
 });
 
 test('bootstrapWebAdmin seeds admin idempotently and dynamic HTML responses support gzip', async t => {
